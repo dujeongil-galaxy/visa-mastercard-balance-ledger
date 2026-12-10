@@ -5,3 +5,8 @@
 
 # 变更记录
 
+
+## 2026-12-10 · 修正友链规则（站长纠正）
+
+- 应用页面（WorkBuddy 托管）不挂友链区，移除 `#friend-links` 卡片与 `verify-friendlinks.mjs`。
+- README 友链改为挂各项目 GitHub Pages 网页地址；只有无 Pages 的 Git 教程 / 投资理财公式 / 车主年检维权指南挂仓库页。
