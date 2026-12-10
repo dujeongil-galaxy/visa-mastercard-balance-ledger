@@ -78,4 +78,5 @@ python3 -m http.server 8000
 - [莆田系医院名单查询](https://dujeongil-galaxy.github.io/putian-hospital-list/)
 - [南京 2·23 高层火灾复盘](https://dujeongil-galaxy.github.io/nanjing-223-highrise-fire/)
 - [车主年检维权指南](https://github.com/dujeongil-galaxy/baoli-nianjian-weiquan)
+- [每日打卡提醒 Android App](https://github.com/dujeongil-galaxy/android-daily-checkin-reminder)
 
