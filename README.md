@@ -2,13 +2,11 @@
 
 > 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不联网、不读取银行数据。**
 
-## 在线使用（WorkBuddy 托管）
+## 项目地址
 
-**https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
+**https://github.com/dujeongil-galaxy/visa-mastercard-balance-ledger**
 
-手机浏览器打开后，用「添加到主屏幕」即可像 App 一样使用。
-
-> 本仓库不开 GitHub Pages，网页版链接挂在上面的 WorkBuddy 地址。仓库只保存源代码，不包含任何余额、流水等个人数据。
+应用托管在 WorkBuddy；按站长约定，友链与介绍里只挂 GitHub 仓库页，不挂托管域名。仓库只保存源代码，不包含任何余额、流水等个人数据。
 
 ## 为什么做这个
 
@@ -47,3 +45,25 @@ python3 -m http.server 8000
 ## 隐私说明
 
 所有卡片、余额、流水、汇率都保存在你自己的浏览器本地存储里，不会上传到 GitHub、WorkBuddy 或任何服务器。GitHub 仓库只有静态代码。
+
+## 友链
+
+同一账号下其他项目（均按约定挂 GitHub 仓库页）：
+
+- [12321 投诉骚扰电话指南](https://github.com/dujeongil-galaxy/12321-complaint-guide)
+- [双休购 ShuangxiuGo](https://github.com/dujeongil-galaxy/shuangxiugou)
+- [Git 与 GitHub 中文教程](https://github.com/dujeongil-galaxy/git-github-tutorial)
+- [隧道 · 九十秒](https://github.com/dujeongil-galaxy/tunnel-fire-escape-sim)
+- [戒网瘾学校之后](https://github.com/dujeongil-galaxy/internet-addiction-camps)
+- [隧道火灾怎么逃生](https://github.com/dujeongil-galaxy/tunnel-fire-escape)
+- [投资理财五个公式笔记](https://github.com/dujeongil-galaxy/investment-formulas)
+- [两起恶性事件记录](https://github.com/dujeongil-galaxy/jp-attacks)
+- [螃蟹有痛觉吗？](https://github.com/dujeongil-galaxy/crab-pain)
+- [哈韩的一个理由](https://github.com/dujeongil-galaxy/why-i-like-korea)
+- [成都地铁 16 年](https://github.com/dujeongil-galaxy/chengdu-metro-16-years)
+- [车载 ETC 与 NOA 收费对比](https://github.com/dujeongil-galaxy/etc-fee-comparison)
+- [站点首页](https://github.com/dujeongil-galaxy/dujeongil-galaxy.github.io)
+- [婚恋数据溯源核查](https://github.com/dujeongil-galaxy/dating-data-factcheck)
+- [莆田系医院名单查询](https://github.com/dujeongil-galaxy/putian-hospital-list)
+- [南京 2·23 高层火灾复盘](https://github.com/dujeongil-galaxy/nanjing-223-highrise-fire)
+- [车主年检维权指南](https://github.com/dujeongil-galaxy/baoli-nianjian-weiquan)
