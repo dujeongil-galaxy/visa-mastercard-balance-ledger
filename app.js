@@ -1,0 +1,689 @@
+(function () {
+  'use strict';
+
+  var KEY = 'cardbook.v1';
+  var CURRENCIES = [
+    'CNY', 'USD', 'EUR', 'HKD', 'JPY', 'GBP', 'KRW', 'AUD', 'SGD',
+    'CAD', 'CHF', 'NZD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'INR', 'AED'
+  ];
+  var SYMBOL = {
+    CNY: '¥', USD: '$', EUR: '€', HKD: 'HK$', JPY: '¥', GBP: '£', KRW: '₩',
+    AUD: 'A$', SGD: 'S$', CAD: 'C$', CHF: 'CHF ', NZD: 'NZ$', THB: '฿',
+    MYR: 'RM', IDR: 'Rp', PHP: '₱', VND: '₫', INR: '₹', AED: 'AED '
+  };
+  var CATS_EXPENSE = ['餐饮', '购物', '交通', '居家', '娱乐', '医疗', '旅行', '学习', '其他'];
+  var CATS_INCOME = ['工资', '退款', '理财', '报销', '其他'];
+  var NETWORK_LABEL = { visa: 'VISA', mastercard: 'Mastercard', unionpay: '银联', other: '其他' };
+  var NETWORK_BADGE = { visa: 'VISA', mastercard: 'MC', unionpay: '银联', other: 'CARD' };
+
+  function defaults() {
+    return {
+      cards: [],
+      txs: [],
+      rates: {
+        CNY: 1, USD: 7.2, EUR: 7.8, HKD: 0.92, JPY: 0.048, GBP: 9.3,
+        KRW: 0.0052, AUD: 4.7, SGD: 5.4, CAD: 5.2, CHF: 8.4, NZD: 4.3,
+        THB: 0.21, MYR: 1.65, IDR: 0.00045, PHP: 0.125, VND: 0.00028,
+        INR: 0.085, AED: 1.96
+      },
+      privacy: false,
+      theme: 'light'
+    };
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return defaults();
+      var parsed = JSON.parse(raw);
+      var base = defaults();
+      if (!parsed || typeof parsed !== 'object') return base;
+      base.cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+      base.txs = Array.isArray(parsed.txs) ? parsed.txs : [];
+      base.privacy = !!parsed.privacy;
+      base.theme = parsed.theme === 'dark' ? 'dark' : 'light';
+      if (parsed.rates && typeof parsed.rates === 'object') {
+        Object.keys(parsed.rates).forEach(function (k) {
+          var v = Number(parsed.rates[k]);
+          if (isFinite(v) && v >= 0) base.rates[k] = v;
+        });
+      }
+      return base;
+    } catch (e) {
+      return defaults();
+    }
+  }
+
+  var state = load();
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('保存失败：浏览器存储不可用或已满');
+    }
+  }
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function num(n) {
+    var v = Number(n);
+    if (!isFinite(v)) v = 0;
+    return v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function signNum(n, cur) {
+    var s = SYMBOL[cur] || '';
+    var v = Number(n) || 0;
+    return (v < 0 ? '-' : '') + s + num(Math.abs(v));
+  }
+
+  function money(n, cur) {
+    if (state.privacy) return (SYMBOL[cur] || '') + ' ****';
+    return signNum(n, cur);
+  }
+
+  function cny(n) {
+    if (state.privacy) return '¥ ****';
+    return '¥' + num(n);
+  }
+
+  function toCNY(amount, cur) {
+    return (Number(amount) || 0) * (Number(state.rates[cur]) || (cur === 'CNY' ? 1 : 0));
+  }
+
+  function netWorth() {
+    return state.cards.reduce(function (sum, c) {
+      var v = toCNY(Number(c.balance) || 0, c.currency);
+      return sum + (c.kind === 'credit' ? -v : v);
+    }, 0);
+  }
+
+  function localDate(d) {
+    var x = d || new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+  }
+
+  function localStamp(d) {
+    var x = d || new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return localDate(x) + ' ' + p(x.getHours()) + ':' + p(x.getMinutes());
+  }
+
+  function monthStats() {
+    var prefix = localDate().slice(0, 7);
+    var expense = 0, income = 0;
+    state.txs.forEach(function (t) {
+      if (String(t.date || '').slice(0, 7) !== prefix) return;
+      var card = state.cards.find(function (c) { return c.id === t.cardId; });
+      var v = toCNY(t.amount, card ? card.currency : 'CNY');
+      if (t.type === 'expense') expense += v;
+      if (t.type === 'income') income += v;
+    });
+    return { expense: expense, income: income };
+  }
+
+  function cardName(id) {
+    var c = state.cards.find(function (x) { return x.id === id; });
+    return c ? c.name : '已删除的卡片';
+  }
+
+  function cardCurrency(id) {
+    var c = state.cards.find(function (x) { return x.id === id; });
+    return c ? c.currency : 'CNY';
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  function cardHtml(c) {
+    var net = c.network || 'other';
+    var isCredit = c.kind === 'credit';
+    var balLabel = isCredit ? '当前欠款' : '当前余额';
+    var foot;
+    if (isCredit) {
+      var limit = Number(c.limit) || 0;
+      var avail = Math.max(0, limit - (Number(c.balance) || 0));
+      foot = '可用额度 ' + money(avail, c.currency) + ' / 额度 ' + money(limit, c.currency);
+    } else {
+      foot = '折合 ' + cny(toCNY(c.balance, c.currency));
+    }
+    var time = c.updatedAt ? ' · 更新于 ' + esc(c.updatedAt) : '';
+    return '<article class="bank-card">' +
+      '<div class="bank-card-main" data-act="balance" data-id="' + esc(c.id) + '">' +
+        '<div class="network ' + esc(net) + '">' + esc(NETWORK_BADGE[net] || 'CARD') + '</div>' +
+        '<div class="card-info">' +
+          '<div class="card-title">' + esc(c.name) + '<span class="tag">' + (isCredit ? '信用卡' : '借记卡') + '</span></div>' +
+          '<div class="card-sub">尾号 ' + esc(c.last4 || '----') + ' · ' + esc(c.currency) + time + '</div>' +
+        '</div>' +
+        '<div class="card-balance"><b class="num">' + money(c.balance, c.currency) + '</b><span>' + balLabel + '</span></div>' +
+      '</div>' +
+      '<div class="card-foot"><span>' + foot + '</span><span class="card-actions">' +
+        '<button class="mini-btn" data-act="tx" data-id="' + esc(c.id) + '">记账</button>' +
+        '<button class="mini-btn" data-act="edit" data-id="' + esc(c.id) + '">编辑</button>' +
+      '</span></div>' +
+    '</article>';
+  }
+
+  function txHtml(t) {
+    var isExpense = t.type === 'expense';
+    var isIncome = t.type === 'income';
+    var cur = cardCurrency(t.cardId);
+    var cls = isExpense ? 'expense' : (isIncome ? 'income' : 'adjust');
+    var icon = isExpense ? '−' : (isIncome ? '+' : '↻');
+    var prefix = isExpense ? '-' : (isIncome ? '+' : ((Number(t.delta) || 0) < 0 ? '-' : ''));
+    var amountText = prefix + (SYMBOL[cur] || '') + num(t.amount);
+    var dateText = String(t.date || '').replace('T', ' ').slice(0, 16);
+    var note = t.note ? ' · ' + t.note : '';
+    return '<div class="tx-row" data-act="tx-detail" data-id="' + esc(t.id) + '">' +
+      '<div class="tx-icon ' + cls + '">' + icon + '</div>' +
+      '<div class="tx-body">' +
+        '<div class="tx-title">' + esc(t.category || (cls === 'adjust' ? '余额调整' : '未分类')) + '</div>' +
+        '<div class="tx-meta">' + esc(cardName(t.cardId)) + ' · ' + esc(dateText) + esc(note) + '</div>' +
+      '</div>' +
+      '<div class="tx-amount ' + cls + '">' + (state.privacy ? '****' : esc(amountText)) + '</div>' +
+    '</div>';
+  }
+
+  function empty(text) {
+    return '<div class="empty">' + text + '</div>';
+  }
+
+  function renderHome() {
+    var s = monthStats();
+    document.getElementById('totalAssets').textContent = cny(netWorth());
+    document.getElementById('monthExpense').textContent = cny(s.expense);
+    document.getElementById('monthIncome').textContent = cny(s.income);
+    document.getElementById('cardCount').textContent = state.cards.length + ' 张';
+    document.getElementById('homeCards').innerHTML = state.cards.length
+      ? state.cards.slice(0, 4).map(cardHtml).join('')
+      : empty('还没有卡片。去「卡片」添加一张 Visa / Mastercard，把余额填进去。');
+    document.getElementById('homeRecords').innerHTML = state.txs.length
+      ? state.txs.slice(0, 5).map(txHtml).join('')
+      : empty('还没有流水。点右下角「＋」记一笔，或直接更新卡片余额。');
+  }
+
+  function renderCards() {
+    var totalDebt = state.cards.reduce(function (a, c) {
+      return a + (c.kind === 'credit' ? toCNY(c.balance, c.currency) : 0);
+    }, 0);
+    var totalAvail = state.cards.reduce(function (a, c) {
+      return a + (c.kind === 'credit'
+        ? Math.max(0, toCNY((Number(c.limit) || 0) - (Number(c.balance) || 0), c.currency))
+        : 0);
+    }, 0);
+    document.getElementById('cardSummary').innerHTML =
+      '<div class="item"><span>卡片总数</span><b>' + state.cards.length + '</b></div>' +
+      '<div class="item"><span>信用卡欠款</span><b>' + cny(totalDebt) + '</b></div>' +
+      '<div class="item"><span>可用额度合计</span><b>' + cny(totalAvail) + '</b></div>';
+    document.getElementById('allCards').innerHTML = state.cards.length
+      ? state.cards.map(cardHtml).join('')
+      : empty('点右上角「添加卡片」，先建一张卡。');
+  }
+
+  function renderRecords() {
+    var cardFilter = document.getElementById('filterCard').value;
+    var typeFilter = document.getElementById('filterType').value;
+    var list = state.txs.filter(function (t) {
+      if (cardFilter && cardFilter !== 'all' && t.cardId !== cardFilter) return false;
+      if (typeFilter && typeFilter !== 'all' && t.type !== typeFilter) return false;
+      return true;
+    }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+
+    document.getElementById('recordCount').textContent = list.length + ' 笔';
+    document.getElementById('allRecords').innerHTML = list.length
+      ? list.map(txHtml).join('')
+      : empty('没有符合条件的流水。');
+
+    var s = monthStats();
+    document.getElementById('recordSummary').innerHTML =
+      '<div class="item"><span>本月支出</span><b>' + cny(s.expense) + '</b></div>' +
+      '<div class="item"><span>本月收入</span><b>' + cny(s.income) + '</b></div>' +
+      '<div class="item"><span>本月结余</span><b>' + cny(s.income - s.expense) + '</b></div>';
+
+    var prefix = localDate().slice(0, 7);
+    var groups = {};
+    state.txs.forEach(function (t) {
+      if (t.type !== 'expense' || String(t.date || '').slice(0, 7) !== prefix) return;
+      var k = t.category || '其他';
+      groups[k] = (groups[k] || 0) + toCNY(t.amount, cardCurrency(t.cardId));
+    });
+    var entries = Object.keys(groups).map(function (k) { return { k: k, v: groups[k] }; })
+      .sort(function (a, b) { return b.v - a.v; }).slice(0, 6);
+    var max = entries.length ? entries[0].v : 1;
+    var colors = ['#1c4ed8', '#7f56d9', '#079455', '#f79009', '#e21836', '#667085'];
+    document.getElementById('categoryChart').innerHTML = entries.length
+      ? entries.map(function (e, i) {
+          return '<div class="chart-row"><span>' + esc(e.k) + '</span>' +
+            '<div class="chart-track"><div class="chart-fill" style="width:' + (max ? Math.max(3, e.v / max * 100) : 0) + '%;background:' + colors[i % colors.length] + '"></div></div>' +
+            '<b>' + cny(e.v) + '</b></div>';
+        }).join('')
+      : empty('本月还没有支出记录。');
+  }
+
+  function renderSettings() {
+    document.getElementById('rateList').innerHTML = CURRENCIES.concat(
+      Object.keys(state.rates).filter(function (k) { return CURRENCIES.indexOf(k) < 0; })
+    ).map(function (cur) {
+      return '<div class="rate-item"><label>1 ' + esc(cur) + ' = ? CNY</label>' +
+        '<input type="number" step="0.0001" min="0" data-rate="' + esc(cur) + '" value="' + esc(state.rates[cur]) + '"></div>';
+    }).join('');
+    document.getElementById('privacySwitch').checked = state.privacy;
+    document.getElementById('themeSwitch').checked = state.theme === 'dark';
+    document.getElementById('privacyIcon').textContent = state.privacy ? '◌' : '◉';
+    document.documentElement.setAttribute('data-theme', state.theme);
+  }
+
+  function fillCardSelect(selectId, selected) {
+    var sel = document.getElementById(selectId);
+    if (!sel) return;
+    sel.innerHTML = state.cards.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === selected ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }).join('');
+  }
+
+  function render() {
+    var cardSel = document.getElementById('filterCard');
+    var prev = cardSel.value;
+    var options = '<option value="all">全部卡片</option>' + state.cards.map(function (c) {
+      return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+    }).join('');
+    cardSel.innerHTML = options;
+    cardSel.value = state.cards.some(function (c) { return c.id === prev; }) ? prev : 'all';
+    renderHome();
+    renderCards();
+    renderRecords();
+    renderSettings();
+  }
+
+  function openSheet(html) {
+    var root = document.getElementById('modalRoot');
+    root.innerHTML = '<div class="modal-backdrop" data-act="backdrop"><div class="modal-sheet">' + html + '</div></div>';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeSheet() {
+    document.getElementById('modalRoot').innerHTML = '';
+    document.body.style.overflow = '';
+  }
+
+  function sheetHead(title, subtitle) {
+    return '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">' +
+      '<div><h3>' + esc(title) + '</h3><p class="subtitle">' + subtitle + '</p></div>' +
+      '<button class="mini-btn" data-act="close">关闭</button></div>';
+  }
+
+  function optionsHtml(values, selected, labels) {
+    return values.map(function (v) {
+      return '<option value="' + esc(v) + '"' + (v === selected ? ' selected' : '') + '>' +
+        esc(labels ? labels[v] : v) + '</option>';
+    }).join('');
+  }
+
+  function openCardSheet(id) {
+    var c = id ? state.cards.find(function (x) { return x.id === id; }) : null;
+    var d = c || { name: '', network: 'visa', kind: 'debit', last4: '', currency: 'USD', balance: 0, limit: 0 };
+    openSheet(
+      sheetHead(c ? '编辑卡片' : '添加卡片', '不绑卡、不联网，只录入你自己的卡信息。') +
+      '<div class="form-row"><label>卡片名称 / 银行</label><input id="f-name" type="text" maxlength="40" value="' + esc(d.name) + '" placeholder="例如：招行 Visa 卡"></div>' +
+      '<div class="form-grid">' +
+        '<div class="form-row"><label>卡组织</label><select id="f-network">' + optionsHtml(['visa', 'mastercard', 'unionpay', 'other'], d.network, NETWORK_LABEL) + '</select></div>' +
+        '<div class="form-row"><label>卡类型</label><select id="f-kind"><option value="debit"' + (d.kind !== 'credit' ? ' selected' : '') + '>借记卡</option><option value="credit"' + (d.kind === 'credit' ? ' selected' : '') + '>信用卡</option></select></div>' +
+      '</div>' +
+      '<div class="form-grid">' +
+        '<div class="form-row"><label>卡号末四位</label><input id="f-last4" type="text" maxlength="4" inputmode="numeric" value="' + esc(d.last4) + '" placeholder="1234"></div>' +
+        '<div class="form-row"><label>币种</label><select id="f-currency">' + optionsHtml(CURRENCIES, d.currency) + '</select></div>' +
+      '</div>' +
+      '<div class="form-grid">' +
+        '<div class="form-row"><label id="f-balance-label">' + (d.kind === 'credit' ? '当前欠款' : '当前余额') + '</label><input id="f-balance" type="number" step="0.01" value="' + esc(Number(d.balance) || 0) + '"></div>' +
+        '<div class="form-row" id="f-limit-wrap" style="' + (d.kind === 'credit' ? '' : 'display:none') + '"><label>信用额度</label><input id="f-limit" type="number" step="0.01" value="' + esc(Number(d.limit) || 0) + '"></div>' +
+      '</div>' +
+      (c ? '<button class="delete-link" data-act="delete-card" data-id="' + esc(c.id) + '">删除这张卡</button>' : '') +
+      '<div class="modal-actions"><button class="btn btn-outline" data-act="close">取消</button>' +
+      '<button class="btn btn-primary" data-act="save-card" data-id="' + esc(c ? c.id : '') + '">保存卡片</button></div>'
+    );
+    var kindSel = document.getElementById('f-kind');
+    kindSel.addEventListener('change', function () {
+      var isCredit = kindSel.value === 'credit';
+      document.getElementById('f-limit-wrap').style.display = isCredit ? '' : 'none';
+      document.getElementById('f-balance-label').textContent = isCredit ? '当前欠款' : '当前余额';
+    });
+  }
+
+  function openBalanceSheet(id) {
+    var c = id ? state.cards.find(function (x) { return x.id === id; }) : null;
+    if (!c && state.cards.length === 1) c = state.cards[0];
+    if (!c) {
+      if (!state.cards.length) { toast('先添加一张卡片'); openCardSheet(''); return; }
+      openSheet(sheetHead('更新余额', '选择要更新的卡片。') +
+        state.cards.map(function (x) {
+          return '<button class="btn btn-outline btn-block" style="margin-bottom:8px" data-act="balance" data-id="' + esc(x.id) + '">' + esc(x.name) + ' · ' + money(x.balance, x.currency) + '</button>';
+        }).join('') +
+        '<div class="modal-actions"><button class="btn btn-primary" data-act="close">返回</button></div>');
+      return;
+    }
+    var isCredit = c.kind === 'credit';
+    openSheet(
+      sheetHead('更新余额 · ' + c.name, (isCredit ? '填当前欠款；可用额度 = 总额度 − 欠款。' : '填卡里现在的余额。') + ' 差额会自动生成一条「余额调整」流水。') +
+      '<div class="delta-box">当前' + (isCredit ? '欠款' : '余额') + '：<b>' + money(c.balance, c.currency) + '</b>' +
+        (isCredit ? '　可用额度：<b>' + money(Math.max(0, (Number(c.limit) || 0) - (Number(c.balance) || 0)), c.currency) + '</b>' : '') + '</div>' +
+      '<div class="form-row" style="margin-top:14px"><label>新的' + (isCredit ? '欠款' : '余额') + '（' + esc(c.currency) + '）</label>' +
+        '<input id="f-newbalance" type="number" step="0.01" value="' + esc(Number(c.balance) || 0) + '"></div>' +
+      '<div class="form-row"><label>备注（可选）</label><input id="f-balnote" type="text" maxlength="40" placeholder="例如：刚查完 App"></div>' +
+      '<div class="delta-box" id="deltaPreview">差额：—</div>' +
+      '<div class="modal-actions"><button class="btn btn-outline" data-act="close">取消</button>' +
+      '<button class="btn btn-primary" data-act="save-balance" data-id="' + esc(c.id) + '">保存余额</button></div>'
+    );
+    var input = document.getElementById('f-newbalance');
+    var preview = document.getElementById('deltaPreview');
+    function updatePreview() {
+      var diff = (Number(input.value) || 0) - (Number(c.balance) || 0);
+      preview.innerHTML = '差额：<b>' + signNum(diff, c.currency) + '</b>' +
+        (isCredit ? '（欠款增加会减少净资产）' : '（会自动记一笔余额调整）');
+    }
+    input.addEventListener('input', updatePreview);
+    updatePreview();
+  }
+
+  var txType = 'expense';
+  var txCategory = '餐饮';
+
+  function openTxSheet(cardId) {
+    if (!state.cards.length) { toast('先添加一张卡片'); openCardSheet(''); return; }
+    txType = 'expense';
+    txCategory = '餐饮';
+    var selected = cardId && state.cards.some(function (c) { return c.id === cardId; }) ? cardId : state.cards[0].id;
+    openSheet(
+      sheetHead('记一笔', '记账会同步改动对应卡片的余额 / 欠款。') +
+      '<div class="filter-row" style="margin-bottom:14px">' +
+        '<button class="btn btn-outline" id="seg-expense" data-act="tx-type" data-type="expense" style="flex:1">支出</button>' +
+        '<button class="btn btn-outline" id="seg-income" data-act="tx-type" data-type="income" style="flex:1">收入 / 还款</button>' +
+      '</div>' +
+      '<div class="form-row"><label>卡片</label><select id="f-txcard">' + state.cards.map(function (c) {
+        return '<option value="' + esc(c.id) + '"' + (c.id === selected ? ' selected' : '') + '>' + esc(c.name) + ' · ' + esc(c.currency) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="form-grid">' +
+        '<div class="form-row"><label>金额</label><input id="f-txamount" type="number" step="0.01" min="0" placeholder="0.00"></div>' +
+        '<div class="form-row"><label>日期</label><input id="f-txdate" type="date" value="' + localDate() + '"></div>' +
+      '</div>' +
+      '<div class="form-row"><label>分类</label><div id="catChips" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>' +
+      '<div class="form-row"><label>备注（可选）</label><input id="f-txnote" type="text" maxlength="60" placeholder="花在哪儿了"></div>' +
+      '<div class="modal-actions"><button class="btn btn-outline" data-act="close">取消</button>' +
+      '<button class="btn btn-primary" data-act="save-tx">保存流水</button></div>'
+    );
+    renderChips();
+    syncSeg();
+  }
+
+  function renderChips() {
+    var cats = txType === 'expense' ? CATS_EXPENSE : CATS_INCOME;
+    if (cats.indexOf(txCategory) < 0) txCategory = cats[0];
+    document.getElementById('catChips').innerHTML = cats.map(function (cat) {
+      return '<button class="mini-btn" data-act="tx-cat" data-cat="' + esc(cat) + '" style="' +
+        (cat === txCategory ? 'color:#fff;background:var(--brand);border-color:var(--brand)' : '') + '">' + esc(cat) + '</button>';
+    }).join('');
+  }
+
+  function syncSeg() {
+    ['expense', 'income'].forEach(function (t) {
+      var btn = document.getElementById('seg-' + t);
+      if (!btn) return;
+      var on = t === txType;
+      btn.className = 'btn ' + (on ? 'btn-primary' : 'btn-outline');
+    });
+    renderChips();
+  }
+
+  function openTxDetail(id) {
+    var t = state.txs.find(function (x) { return x.id === id; });
+    if (!t) return;
+    var cur = cardCurrency(t.cardId);
+    openSheet(
+      sheetHead('流水详情', '记录时间：' + esc(String(t.date || '').replace('T', ' ').slice(0, 16))) +
+      '<div class="delta-box">' +
+        '<div>卡片：<b>' + esc(cardName(t.cardId)) + '</b></div>' +
+        '<div>分类：<b>' + esc(t.category || '其他') + '</b></div>' +
+        '<div>金额：<b>' + signNum(t.amount, cur) + '</b></div>' +
+        '<div>操作后余额 / 欠款：<b>' + (t.balanceAfter == null ? '—' : signNum(t.balanceAfter, cur)) + '</b></div>' +
+        (t.note ? '<div>备注：<b>' + esc(t.note) + '</b></div>' : '') +
+      '</div>' +
+      '<div class="modal-actions"><button class="btn btn-outline" data-act="close">关闭</button>' +
+      '<button class="btn btn-danger" data-act="delete-tx" data-id="' + esc(t.id) + '">删除这条流水</button></div>'
+    );
+  }
+
+  function switchView(tab) {
+    ['home', 'cards', 'records', 'settings'].forEach(function (v) {
+      document.getElementById('view-' + v).classList.toggle('hidden', v !== tab);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function exportData() {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '卡余额账本-' + localDate() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast('已导出备份文件');
+  }
+
+  document.addEventListener('click', function (e) {
+    var tab = e.target.closest('[data-tab]');
+    if (tab) { switchView(tab.getAttribute('data-tab')); return; }
+    var go = e.target.closest('[data-go]');
+    if (go) { switchView(go.getAttribute('data-go')); return; }
+
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+
+    if (act === 'backdrop') {
+      if (e.target === el) closeSheet();
+      return;
+    }
+    if (act === 'close') { closeSheet(); return; }
+
+    if (act === 'refresh') {
+      render();
+      toast('已列出本地保存的 ' + state.cards.length + ' 张卡余额（离线手动数据）');
+      return;
+    }
+    if (act === 'privacy') {
+      state.privacy = !state.privacy; save(); render();
+      toast(state.privacy ? '金额已隐藏' : '金额已显示');
+      return;
+    }
+    if (act === 'add-card') { openCardSheet(''); return; }
+    if (act === 'edit') { openCardSheet(id); return; }
+    if (act === 'balance') { openBalanceSheet(id); return; }
+    if (act === 'tx') { openTxSheet(id); return; }
+    if (act === 'tx-detail') { openTxDetail(id); return; }
+    if (act === 'quick-balance') { openBalanceSheet(''); return; }
+    if (act === 'add-tx') { openTxSheet(''); return; }
+    if (act === 'fab') { openTxSheet(''); return; }
+
+    if (act === 'tx-type') {
+      txType = el.getAttribute('data-type');
+      syncSeg();
+      return;
+    }
+    if (act === 'tx-cat') {
+      txCategory = el.getAttribute('data-cat');
+      renderChips();
+      return;
+    }
+
+    if (act === 'save-card') {
+      var name = document.getElementById('f-name').value.trim();
+      if (!name) { toast('请填写卡片名称'); return; }
+      var network = document.getElementById('f-network').value;
+      var kind = document.getElementById('f-kind').value;
+      var last4 = document.getElementById('f-last4').value.replace(/\D/g, '').slice(0, 4);
+      var currency = document.getElementById('f-currency').value;
+      var balance = Number(document.getElementById('f-balance').value) || 0;
+      var limit = Number(document.getElementById('f-limit').value) || 0;
+      var old = id ? state.cards.find(function (c) { return c.id === id; }) : null;
+      if (old) {
+        var changed = Number(old.balance) !== balance;
+        old.name = name; old.network = network; old.kind = kind; old.last4 = last4;
+        old.currency = currency; old.balance = balance; old.limit = limit;
+        if (changed) old.updatedAt = localStamp();
+      } else {
+        state.cards.push({
+          id: uid(), name: name, network: network, kind: kind, last4: last4,
+          currency: currency, balance: balance, limit: limit, updatedAt: localStamp()
+        });
+      }
+      save(); render(); closeSheet(); toast(old ? '卡片已更新' : '卡片已添加');
+      return;
+    }
+
+    if (act === 'save-balance') {
+      var c = state.cards.find(function (x) { return x.id === id; });
+      if (!c) { toast('卡片不存在'); return; }
+      var newBal = Number(document.getElementById('f-newbalance').value);
+      if (!isFinite(newBal) || newBal < 0) { toast('请输入不小于 0 的金额'); return; }
+      var note = document.getElementById('f-balnote').value.trim();
+      var diff = newBal - (Number(c.balance) || 0);
+      c.balance = newBal;
+      c.updatedAt = localStamp();
+      if (Math.abs(diff) > 0.00001) {
+        state.txs.push({
+          id: uid(), date: localStamp(), cardId: c.id, type: 'adjust',
+          amount: Math.abs(diff), delta: diff, category: '余额调整', note: note, balanceAfter: newBal
+        });
+      }
+      save(); render(); closeSheet(); toast('余额已更新');
+      return;
+    }
+
+    if (act === 'save-tx') {
+      var cardId = document.getElementById('f-txcard').value;
+      var card = state.cards.find(function (x) { return x.id === cardId; });
+      if (!card) { toast('请选择卡片'); return; }
+      var amount = Number(document.getElementById('f-txamount').value);
+      if (!isFinite(amount) || amount <= 0) { toast('请输入大于 0 的金额'); return; }
+      var date = document.getElementById('f-txdate').value || localDate();
+      var noteTx = document.getElementById('f-txnote').value.trim();
+      var before = Number(card.balance) || 0;
+      var dir = card.kind === 'credit' ? 1 : -1;
+      var after = Math.max(0, before + dir * (txType === 'expense' ? amount : -amount));
+      if (Math.abs(after - (before + dir * (txType === 'expense' ? amount : -amount))) > 0.00001) {
+        toast('余额已到 0，超出部分未计入');
+      }
+      card.balance = after;
+      card.updatedAt = localStamp();
+      state.txs.push({
+        id: uid(), date: date, cardId: cardId, type: txType,
+        amount: amount, category: txCategory, note: noteTx, balanceAfter: after
+      });
+      save(); render(); closeSheet(); toast(txType === 'expense' ? '支出已记录' : '收入已记录');
+      return;
+    }
+
+    if (act === 'delete-card') {
+      if (!window.confirm('删除这张卡？相关流水会保留，但显示为「已删除的卡片」。')) return;
+      state.cards = state.cards.filter(function (c) { return c.id !== id; });
+      save(); render(); closeSheet(); toast('卡片已删除');
+      return;
+    }
+
+    if (act === 'delete-tx') {
+      if (!window.confirm('删除这条流水？注意：卡片余额不会自动回滚，可手动更新余额。')) return;
+      state.txs = state.txs.filter(function (t) { return t.id !== id; });
+      save(); render(); closeSheet(); toast('流水已删除');
+      return;
+    }
+
+    if (act === 'export') { exportData(); return; }
+    if (act === 'import') { document.getElementById('importFile').click(); return; }
+    if (act === 'reset') {
+      if (!window.confirm('清空所有卡片、流水和汇率设置？此操作不可撤销，建议先导出备份。')) return;
+      state = defaults(); save(); render(); toast('已清空所有数据');
+    }
+  });
+
+  document.getElementById('refreshBtn').addEventListener('click', function () {
+    render();
+    toast('已列出本地保存的 ' + state.cards.length + ' 张卡余额（离线手动数据）');
+  });
+  document.getElementById('quickBalanceBtn').addEventListener('click', function () { openBalanceSheet(''); });
+  document.getElementById('addCardBtn').addEventListener('click', function () { openCardSheet(''); });
+  document.getElementById('addTxBtn').addEventListener('click', function () { openTxSheet(''); });
+  document.getElementById('fab').addEventListener('click', function () { openTxSheet(''); });
+  document.getElementById('privacyBtn').addEventListener('click', function () {
+    state.privacy = !state.privacy; save(); render();
+    toast(state.privacy ? '金额已隐藏' : '金额已显示');
+  });
+
+  document.getElementById('filterCard').addEventListener('change', renderRecords);
+  document.getElementById('filterType').addEventListener('change', renderRecords);
+
+  document.getElementById('privacySwitch').addEventListener('change', function (e) {
+    state.privacy = e.target.checked; save(); render();
+  });
+  document.getElementById('themeSwitch').addEventListener('change', function (e) {
+    state.theme = e.target.checked ? 'dark' : 'light'; save(); render();
+  });
+
+  document.getElementById('rateList').addEventListener('change', function (e) {
+    var cur = e.target.getAttribute('data-rate');
+    if (!cur) return;
+    var v = Number(e.target.value);
+    if (!isFinite(v) || v < 0) { toast('汇率必须是非负数字'); renderSettings(); return; }
+    state.rates[cur] = v; save(); render(); toast('汇率已更新');
+  });
+
+  document.getElementById('importFile').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(reader.result);
+        if (!data || !Array.isArray(data.cards) || !Array.isArray(data.txs)) throw new Error('格式不对');
+        state.cards = data.cards;
+        state.txs = data.txs;
+        if (data.rates && typeof data.rates === 'object') state.rates = Object.assign(defaults().rates, data.rates);
+        state.privacy = !!data.privacy;
+        state.theme = data.theme === 'dark' ? 'dark' : 'light';
+        save(); render(); toast('备份已导入');
+      } catch (err) {
+        toast('导入失败：不是有效的备份文件');
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* 离线不是必需 */ });
+    });
+  }
+
+  render();
+})();

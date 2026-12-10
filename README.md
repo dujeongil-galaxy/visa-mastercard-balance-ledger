@@ -1,0 +1,49 @@
+# 卡余额账本 · Visa / Mastercard / 银联多币种余额与记账
+
+> 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不联网、不读取银行数据。**
+
+## 在线使用（WorkBuddy 托管）
+
+**https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
+
+手机浏览器打开后，用「添加到主屏幕」即可像 App 一样使用。
+
+> 本仓库不开 GitHub Pages，网页版链接挂在上面的 WorkBuddy 地址。仓库只保存源代码，不包含任何余额、流水等个人数据。
+
+## 为什么做这个
+
+云闪付只能一键查银联卡余额，Visa / Mastercard 得一个一个 App 打开查。这个应用把余额录入和记账收拢到一屏：你手动填一次，之后点一下就能看到全部卡的当前余额和可用额度。
+
+它**不能真正连接银行或卡组织查询余额**——系统打不通，也不绑卡。省掉的是反复开关 App 的麻烦，不是银行接口。
+
+## 功能
+
+- **多币种卡片**：CNY、USD、EUR、HKD、JPY、GBP、KRW、AUD、SGD、CAD、CHF、NZD、THB、MYR、IDR、PHP、VND、INR、AED。汇率手动填写，随时可改，不联网取价。
+- **卡组织**：Visa、Mastercard、银联、其他。
+- **借记卡 / 信用卡**：借记卡填余额；信用卡填当前欠款与总额度，自动算可用额度，净资产自动扣掉欠款。
+- **一键列出余额**：把本地已保存的所有卡余额一次性摆出来。
+- **记账**：支出 / 收入（含还款）会同步改动对应卡余额或欠款。
+- **余额调整**：手动改余额时自动生成一条调整流水，方便对账。
+- **统计**：本月收支、按分类的支出条形图、按卡与类型筛选流水。
+- **隐私与备份**：一键隐藏金额、深色模式、JSON 导入导出。数据只存在浏览器 localStorage（key `cardbook.v1`）。
+
+## 本地运行
+
+纯静态文件，无需构建：
+
+```bash
+python3 -m http.server 8000
+# 打开 http://localhost:8000
+```
+
+或直接双击 `index.html`。若要生成 PWA 所需的 PNG 图标，运行 `python3 scripts/generate_icons.py`（仓库内附脚本）。
+
+## SEO / 仓库命名
+
+仓库名 `visa-mastercard-balance-ledger` 使用小写连字符，包含核心搜索词：Visa、Mastercard、balance、ledger。README 标题与描述也围绕「Visa Mastercard 余额查询、多币种记账、CNY 人民币」组织。
+
+建议 topics：`visa`, `mastercard`, `balance-tracker`, `personal-finance`, `bookkeeping`, `pwa`, `offline-first`, `cn`。
+
+## 隐私说明
+
+所有卡片、余额、流水、汇率都保存在你自己的浏览器本地存储里，不会上传到 GitHub、WorkBuddy 或任何服务器。GitHub 仓库只有静态代码。
