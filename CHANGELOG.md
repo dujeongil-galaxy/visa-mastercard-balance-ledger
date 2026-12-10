@@ -1,3 +1,9 @@
+## 2026-12-11 · 跨设备同步：同一个 Token 自动关联已有账本 Gist
+
+- 根因：连接按钮原来是 `gistId=''` 直接 POST 新建 Gist，换设备填同一个 Token 会新建一份空账本、把新设备数据顶上去，读不到旧账本——README「填同一 Token 自动读取」兑现不了。
+- 修复：抽固定描述常量 GIST_DESC；新增 gistFindExisting()，填 Token 后先 `GET /gists?per_page=100` 按描述找已有账本 Gist，找到则复用其 ID 并 gistPull 读取（仍走冲突比对），找不到才 POST 新建。迁移模式不改自动拉取行为。
+- SW v5→v6；校验脚本 54→60 项全绿；README/index 文案改为「自动找到已有账本继续读写，不新建空账本」。
+
 ## 2026-12-11 · Gist Token 输入框明文常显
 
 - 根因：输入框原为 type=password，连接成功后代码主动清空 value，gistInit 从 localStorage 读回 token 却没回填，导致关闭网页后 Token 消失、无法跨设备复制。

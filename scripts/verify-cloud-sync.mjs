@@ -61,7 +61,7 @@ check('下载方向强制云端覆盖（force）',
   /migrateForcePull/.test(js) && /pullFn\(true\)/.test(js)
   && /if \(force === true\)/.test(js));
 check('迁移执行后清理 hash 标记', /clearMigrateHash\(\)/.test(js));
-check('SW 缓存版本已 bump 到 v5', /cardbook-v5/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
+check('SW 缓存版本已 bump 到 v6', /cardbook-v6/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
 
 // 云数据库：owner 隔离，客户端不传 owner_id
 check('写入走 rpc save_cardbook', /rpc\('save_cardbook'/.test(js));
@@ -105,8 +105,21 @@ check('初始化时回填本机已存 Token 到输入框',
 check('断开连接时清空 Token 输入框',
   /localStorage\.removeItem\(GIST_TOKEN_KEY\)[\s\S]*?gistTokenInput\.value = '';/.test(js));
 check('说明文案写明 Token 明文常显可复制', /明文常显/.test(html));
-check('SW 缓存升级到 v5（推送新 HTML/JS）',
-  /var CACHE = 'cardbook-v5';/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
+check('SW 缓存升级到 v6（推送新 HTML/JS）',
+  /var CACHE = 'cardbook-v6';/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
+
+// 跨设备同步：同一个 Token 自动关联已有账本 Gist，不新建空账本
+check('定义固定 Gist 描述常量用于匹配', /var GIST_DESC = '卡余额账本/.test(js) && /description: GIST_DESC/.test(js));
+check('定义 gistFindExisting 查找已有账本 Gist', /async function gistFindExisting\(\)/.test(js));
+check('列出账号 Gists 并按描述匹配', /api\.github\.com\/gists\?per_page=100/.test(js) && /g\.description === GIST_DESC/.test(js));
+check('连接时先找已有 Gist：找到则复用 ID 并 pull',
+  /var existingId = await gistFindExisting\(\)/.test(js)
+  && /if \(existingId\)/.test(js)
+  && /gistId = existingId/.test(js)
+  && /if \(!isMigrateMode\) gistPull\(\)/.test(js));
+check('找不到才新建（首次启用分支仍在）',
+  /var res = await gistRequest\('https:\/\/api\.github\.com\/gists', \{ method: 'POST', body: gistBody\(\) \}\)/.test(js));
+check('页面文案说明自动找到旧账本', /自动找到你已有的账本/.test(html));
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);
