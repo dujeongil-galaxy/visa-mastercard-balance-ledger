@@ -43,6 +43,17 @@ check('Gist Token 只存本机 localStorage', /localStorage\.setItem\(GIST_TOKEN
 check('Gist 401/403 有友好提示', /Token 无效或已过期/.test(js) && /权限不足/.test(js));
 check('未启用时本机模式提示', /本机模式|本机/.test(js));
 
+// 同步栏按节点显示（回归：GitHub 版曾误显示 WorkBuddy 登录按钮）
+check('定义同步栏可见性切换函数', /function applySyncBarVisibility\(\)/.test(js));
+check('分流时调用同步栏切换', /applySyncBarVisibility\(\);\s*\n\s*if \(isWbSite\)/.test(js));
+check('WorkBuddy 节点显示 WB 栏、隐藏 Gist 栏',
+  /if \(isWbSite\) wbBar\.classList\.remove\('hidden'\)/.test(js)
+  && /else wbBar\.classList\.add\('hidden'\)/.test(js)
+  && /if \(isGistSite\) gistBar\.classList\.remove\('hidden'\)/.test(js));
+check('Gist 节点隐藏 WB 栏、本地模式两栏皆隐藏',
+  /else gistBar\.classList\.add\('hidden'\)/.test(js)
+  && /applySyncBarVisibility\(\)/.test(js));
+
 // 保存钩子
 check('save() 触发 scheduleSync', /function save\(\)[\s\S]*?scheduleSync\(\)/.test(js));
 check('同步有防抖，避免频繁写云端', /setTimeout\(function \(\)[\s\S]*?gistPush|wbPush/.test(js) && /clearTimeout\(wbTimer\)/.test(js));
