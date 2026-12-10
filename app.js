@@ -1055,7 +1055,8 @@
       gistId = data.id;
       try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
       gistReady = true;
-      gistTokenInput.value = '';
+      // Token 明文常显：连接成功后保留输入框内容，方便复制到其他设备同步
+      if (gistTokenInput) gistTokenInput.value = gistToken;
       if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
       if (gistConnectBtn)       gistConnectBtn.textContent = '重新备份';
       setSync('<b>已启用：</b>已创建私有 Gist 并备份当前账本。');
@@ -1068,6 +1069,7 @@
   if (gistDisconnectBtn) gistDisconnectBtn.addEventListener('click', function () {
     gistReady = false; gistToken = ''; gistId = '';
     try { localStorage.removeItem(GIST_TOKEN_KEY); localStorage.removeItem(GIST_ID_KEY); } catch (e) {}
+    if (gistTokenInput) gistTokenInput.value = '';
     if (gistConnectBtn) gistConnectBtn.textContent = '启用云备份';
     gistDisconnectBtn.classList.add('hidden');
     setSync('已断开，数据只存这台设备。');
@@ -1078,6 +1080,8 @@
       gistToken = localStorage.getItem(GIST_TOKEN_KEY) || '';
       gistId = localStorage.getItem(GIST_ID_KEY) || '';
     } catch (e) { gistToken = ''; gistId = ''; }
+    // 明文回填：关掉网页再打开，输入框仍显示已保存的 Token
+    if (gistTokenInput && gistToken) gistTokenInput.value = gistToken;
     if (gistToken && gistId) {
       gistReady = true;
       if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');

@@ -50,7 +50,7 @@ python3 -m http.server 8000
 页面通过 CDN 引入 `@tencent-ai/workbuddy-cloud-sdk@dev`，用 `publicConfig` 的 endpoint / oauthRelayBaseUrl / publishableKey 初始化；同一份代码按域名自动分流。
 
 - **WorkBuddy 应用版**（`*.app.workbuddy.host`）：「使用 WorkBuddy 登录」（`signInWithOAuth` + `handleWorkBuddyCallback`），卡片 / 流水 / 汇率整份存云数据库 `public.cardbook_data`（JSONB），表开启 RLS，四条 owner 隔离策略（`owner_id = auth.uid()`），写入统一走 `public.save_cardbook(JSONB)`，客户端不传 owner_id。登录后先比对：一致跳过；单边为空则自动补全；两边都有且不同则弹窗让用户选方向。未登录只存本机。
-- **GitHub Pages 版**：github.io 域名不匹配云服务的 Origin，改用用户自己的 GitHub 私有 Gist 备份。填一个仅含 `gist` 权限的 Token（只存本机浏览器），创建私有 Gist 写入账本；换设备填同一 Token 自动读取。拉取时同样先比对再询问，可随时断开。
+- **GitHub Pages 版**：github.io 域名不匹配云服务的 Origin，改用用户自己的 GitHub 私有 Gist 备份。填一个仅含 `gist` 权限的 Token（只存本机浏览器），创建私有 Gist 写入账本；换设备填同一 Token 自动读取。拉取时同样先比对再询问，可随时断开。Token 输入框**明文常显**：连接成功后不清空、关闭网页再打开仍会回填显示，方便复制到其他设备；断开时会清空。明文仅存你本机浏览器，请勿在他人设备上留存。
 - OAuth 只允许已发布的 HTTPS 域名回调，本地 `http` 预览无法完成登录，属平台限制。
 
 > 注意：GitHub Pages（`*.github.io`）与 WorkBuddy 应用（`*.app.workbuddy.host`）是不同域名，浏览器 `localStorage` 和两套云都互相隔离，切换节点不会自动搬数据。要跨节点搬运：在原站点「设置 → 数据备份 → 导出 JSON」，再到目标站点「导入 JSON」。

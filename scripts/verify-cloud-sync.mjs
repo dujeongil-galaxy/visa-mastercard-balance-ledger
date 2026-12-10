@@ -61,7 +61,7 @@ check('下载方向强制云端覆盖（force）',
   /migrateForcePull/.test(js) && /pullFn\(true\)/.test(js)
   && /if \(force === true\)/.test(js));
 check('迁移执行后清理 hash 标记', /clearMigrateHash\(\)/.test(js));
-check('SW 缓存版本已 bump 到 v4', /cardbook-v4/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
+check('SW 缓存版本已 bump 到 v5', /cardbook-v5/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
 
 // 云数据库：owner 隔离，客户端不传 owner_id
 check('写入走 rpc save_cardbook', /rpc\('save_cardbook'/.test(js));
@@ -94,6 +94,19 @@ check('同步有防抖，避免频繁写云端', /setTimeout\(function \(\)[\s\S
 // README 说明
 check('README 写明云数据库表与 RLS', /cardbook_data/.test(readme) && /RLS/.test(readme));
 check('README 写明 Gist 双端', /私有 Gist/.test(readme));
+
+// Gist Token 明文常显（回归：关闭网页后 token 消失，无法复制到其他设备）
+check('Token 输入框明文显示（非 password）',
+  /<input type="text" id="gistToken"/.test(html) && !/type="password" id="gistToken"/.test(html));
+check('连接成功后保留并回填 Token 到输入框',
+  /gistReady = true;\s*\/\/ Token 明文常显[\s\S]*?gistTokenInput\.value = gistToken;/.test(js));
+check('初始化时回填本机已存 Token 到输入框',
+  /if \(gistTokenInput && gistToken\) gistTokenInput\.value = gistToken;/.test(js));
+check('断开连接时清空 Token 输入框',
+  /localStorage\.removeItem\(GIST_TOKEN_KEY\)[\s\S]*?gistTokenInput\.value = '';/.test(js));
+check('说明文案写明 Token 明文常显可复制', /明文常显/.test(html));
+check('SW 缓存升级到 v5（推送新 HTML/JS）',
+  /var CACHE = 'cardbook-v5';/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 if (fail > 0) process.exit(1);

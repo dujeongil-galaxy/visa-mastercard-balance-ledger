@@ -1,3 +1,9 @@
+## 2026-12-11 · Gist Token 输入框明文常显
+
+- 根因：输入框原为 type=password，连接成功后代码主动清空 value，gistInit 从 localStorage 读回 token 却没回填，导致关闭网页后 Token 消失、无法跨设备复制。
+- 改 type=text 明文显示；连接成功后保留并回填 Token；gistInit 从本机回填；断开时清空。文案说明明文常显可复制、仅存本机。
+- SW 缓存 v4→v5；校验脚本扩到 54 项全绿。
+
 ## 2026-12-11 · APK 切换数据源时询问账本同步方向（网页桥接）
 
 - app.js 暴露 `window.__cardbookMigrate` 桥接（exportLocal / command / status），仅在 URL 带 `#cardbook-migrate` 时生效；平时不影响普通浏览器。
