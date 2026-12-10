@@ -10,3 +10,7 @@
 
 - 应用页面（WorkBuddy 托管）不挂友链区，移除 `#friend-links` 卡片与 `verify-friendlinks.mjs`。
 - README 友链改为挂各项目 GitHub Pages 网页地址；只有无 Pages 的 Git 教程 / 投资理财公式 / 车主年检维权指南挂仓库页。
+
+## 2026-12-10 · 修正项目地址段
+
+- README「项目地址」改挂 WorkBuddy 在线应用链接，源码仓库地址并列给出。
