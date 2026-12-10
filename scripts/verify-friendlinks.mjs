@@ -25,8 +25,7 @@ function walk(dir, out = []) {
 
 function check(root) {
   const issues = [];
-  const repoName = path.basename(root.replace(/[\\/]+$/, ''));
-  const repoHref = 'https://github.com/dujeongil-galaxy/' + repoName;
+  const repoHref = 'https://github.com/dujeongil-galaxy/visa-mastercard-balance-ledger';
   const all = walk(root).filter(f => !/_friendlink_data|inject_friendlinks|verify-friendlinks/.test(f));
   const htmls = all.filter(f => f.endsWith('.html') || f.endsWith('.htm'));
   const pages = htmls.filter(f => /<\/body>/i.test(fs.readFileSync(f, 'utf8'))
