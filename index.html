@@ -151,11 +151,11 @@
           <!-- github.io 域名：用户自己的私有 Gist -->
           <div id="gistSyncBar" class="hidden">
             <div class="gist-input">
-              <input type="password" id="gistToken" placeholder="粘贴仅含 gist 权限的 GitHub Token" autocomplete="off">
+              <input type="text" id="gistToken" placeholder="粘贴仅含 gist 权限的 GitHub Token" autocomplete="off" spellcheck="false">
               <button class="btn btn-primary" id="gistConnectBtn">启用云备份</button>
               <button class="btn btn-outline hidden" id="gistDisconnectBtn">断开</button>
             </div>
-            <p class="muted small">本站走 GitHub 私有 Gist 备份：填一个仅含 gist 权限的 Token（只存本机），即可创建私有 Gist 同步账本；换设备填同一个 Token 自动读取。<a href="https://github.com/settings/tokens/new?scopes=gist&description=card-book-backup" target="_blank" rel="noopener">去创建 Token ↗</a></p>
+            <p class="muted small">本站走 GitHub 私有 Gist 备份：填一个仅含 gist 权限的 Token，即可创建私有 Gist 同步账本。Token <b>明文常显</b>并只存这台设备，方便你复制到其他设备填同一个 Token 读取同一份账本；关掉网页再打开仍会显示。<a href="https://github.com/settings/tokens/new?scopes=gist&description=card-book-backup" target="_blank" rel="noopener">去创建 Token ↗</a></p>
           </div>
         </div>
 
