@@ -23,3 +23,8 @@
 - GitHub Pages 版按域名分流到用户私有 Gist 备份（public:false），Token 只存本机，可断开；本地/预览为本机模式。
 - save() 统一触发 600ms 防抖同步；新增 scripts/verify-cloud-sync.mjs（24 项断言），故障注入（回调改坏）确认判红后恢复判绿。
 - README 增补云服务与双端同步、隐私说明改写。
+
+## 2026-12-10 · 启用 GitHub Pages 并补项目地址
+
+- 推送 `gh-pages` 分支（main 静态文件副本 + `.nojekyll`），GitHub Pages 自动上线：`https://dujeongil-galaxy.github.io/visa-mastercard-balance-ledger/`。
+- README「项目地址」补齐 GitHub Pages 链接，WorkBuddy 在线应用链接并列保留。

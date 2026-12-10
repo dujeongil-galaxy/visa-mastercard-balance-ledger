@@ -4,7 +4,9 @@
 
 ## 项目地址
 
-**在线应用：https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
+**GitHub Pages：https://dujeongil-galaxy.github.io/visa-mastercard-balance-ledger/**
+
+**WorkBuddy 在线应用：https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
 
 仓库只保存源代码，不包含任何余额、流水等个人数据。
 
