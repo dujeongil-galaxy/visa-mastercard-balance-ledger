@@ -1,6 +1,6 @@
 # 卡余额账本 · Visa / Mastercard / 银联多币种余额与记账
 
-> 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不联网、不读取银行数据。**
+> 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不读取银行数据**；可选云同步，换设备接着用。
 
 ## 项目地址
 
@@ -23,7 +23,8 @@
 - **记账**：支出 / 收入（含还款）会同步改动对应卡余额或欠款。
 - **余额调整**：手动改余额时自动生成一条调整流水，方便对账。
 - **统计**：本月收支、按分类的支出条形图、按卡与类型筛选流水。
-- **隐私与备份**：一键隐藏金额、深色模式、JSON 导入导出。数据只存在浏览器 localStorage（key `cardbook.v1`）。
+- **隐私与备份**：一键隐藏金额、深色模式、JSON 导入导出。数据默认存在浏览器 localStorage（key `cardbook.v1`），可开启云同步。
+- **云同步（可选）**：WorkBuddy 版用账号登录把账本存云数据库（按账号隔离）；GitHub Pages 版用你自己的私有 Gist 备份；未登录 / 未启用时只存本机。
 
 ## 本地运行
 
@@ -42,9 +43,17 @@ python3 -m http.server 8000
 
 建议 topics：`visa`, `mastercard`, `balance-tracker`, `personal-finance`, `bookkeeping`, `pwa`, `offline-first`, `cn`。
 
+## 云服务与双端同步
+
+页面通过 CDN 引入 `@tencent-ai/workbuddy-cloud-sdk@dev`，用 `publicConfig` 的 endpoint / oauthRelayBaseUrl / publishableKey 初始化；同一份代码按域名自动分流。
+
+- **WorkBuddy 应用版**（`*.app.workbuddy.host`）：「使用 WorkBuddy 登录」（`signInWithOAuth` + `handleWorkBuddyCallback`），登录后卡片 / 流水 / 汇率整份存云数据库 `public.cardbook_data`（JSONB），表开启 RLS，四条 owner 隔离策略（`owner_id = auth.uid()`），写入统一走 `public.save_cardbook(JSONB)`，客户端不传 owner_id。登录后以云端为准并自动同步；未登录只存本机。
+- **GitHub Pages 版**：github.io 域名不匹配云服务的 Origin，改用用户自己的 GitHub 私有 Gist 备份。填一个仅含 `gist` 权限的 Token（只存本机浏览器），创建私有 Gist 写入账本；换设备填同一 Token 自动读取。可随时断开。
+- OAuth 只允许已发布的 HTTPS 域名回调，本地 `http` 预览无法完成登录，属平台限制。
+
 ## 隐私说明
 
-所有卡片、余额、流水、汇率都保存在你自己的浏览器本地存储里，不会上传到 GitHub、WorkBuddy 或任何服务器。GitHub 仓库只有静态代码。
+卡片、余额、流水、汇率默认只存在你自己的浏览器本地存储里。只有你主动登录 WorkBuddy 账号或启用 Gist 备份时，数据才会同步到你自己的云端（按账号 / 你的 Token 隔离），应用不会上传到共享空间。GitHub 仓库只有静态代码，不含任何个人数据。
 
 ## 友链
 

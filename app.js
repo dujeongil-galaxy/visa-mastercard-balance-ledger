@@ -31,24 +31,27 @@
     };
   }
 
+  function normalize(parsed) {
+    var base = defaults();
+    if (!parsed || typeof parsed !== 'object') return base;
+    base.cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    base.txs = Array.isArray(parsed.txs) ? parsed.txs : [];
+    base.privacy = !!parsed.privacy;
+    base.theme = parsed.theme === 'dark' ? 'dark' : 'light';
+    if (parsed.rates && typeof parsed.rates === 'object') {
+      Object.keys(parsed.rates).forEach(function (k) {
+        var v = Number(parsed.rates[k]);
+        if (isFinite(v) && v >= 0) base.rates[k] = v;
+      });
+    }
+    return base;
+  }
+
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) return defaults();
-      var parsed = JSON.parse(raw);
-      var base = defaults();
-      if (!parsed || typeof parsed !== 'object') return base;
-      base.cards = Array.isArray(parsed.cards) ? parsed.cards : [];
-      base.txs = Array.isArray(parsed.txs) ? parsed.txs : [];
-      base.privacy = !!parsed.privacy;
-      base.theme = parsed.theme === 'dark' ? 'dark' : 'light';
-      if (parsed.rates && typeof parsed.rates === 'object') {
-        Object.keys(parsed.rates).forEach(function (k) {
-          var v = Number(parsed.rates[k]);
-          if (isFinite(v) && v >= 0) base.rates[k] = v;
-        });
-      }
-      return base;
+      return normalize(JSON.parse(raw));
     } catch (e) {
       return defaults();
     }
@@ -56,12 +59,15 @@
 
   var state = load();
 
+  var scheduleSync = function () {}; // 云模块加载后覆盖为本机/云端同步调度
+
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
     } catch (e) {
       toast('保存失败：浏览器存储不可用或已满');
     }
+    scheduleSync();
   }
 
   function uid() {
@@ -678,6 +684,285 @@
     };
     reader.readAsText(file);
   });
+
+  /* ==================== 云同步模块 ====================
+   * WorkBuddy 域名：WorkBuddy 账号登录 + 云数据库（按账号隔离）
+   * github.io 域名：用户自己的 GitHub 私有 Gist（Origin 不匹配云服务）
+   * file:// / 其它：本机模式，仅 localStorage
+   * ==================================================== */
+  var CLOUD_CONFIG = {
+    endpoint: 'https://card-balance-ledger.app.workbuddy.host',
+    oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+    publishableKey: 'wbpk_70ipPpAGUbVENIPbi835D0_HaF2oyYRnbm5BCB1XkAKhmIXnVXEm5Zh'
+  };
+  var cloud = null;
+  var isWbSite = /(^|\.)workbuddy\.host$/i.test(location.hostname);
+  var isGistSite = /github\.io$/i.test(location.hostname);
+
+  var syncStateEl = document.getElementById('syncState');
+  var wbBar = document.getElementById('wbSyncBar');
+  var gistBar = document.getElementById('gistSyncBar');
+  var wbLoginBtn = document.getElementById('wbLoginBtn');
+  var wbLogoutBtn = document.getElementById('wbLogoutBtn');
+  var gistTokenInput = document.getElementById('gistToken');
+  var gistConnectBtn = document.getElementById('gistConnectBtn');
+  var gistDisconnectBtn = document.getElementById('gistDisconnectBtn');
+
+  function setSync(html) { if (syncStateEl) syncStateEl.innerHTML = html; }
+
+  try {
+    if (isWbSite && window.WorkBuddyCloud && WorkBuddyCloud.createWorkBuddyCloud) {
+      cloud = WorkBuddyCloud.createWorkBuddyCloud(CLOUD_CONFIG);
+    }
+  } catch (e) { cloud = null; }
+
+  /* ---------- 云端 <-> 本机状态合并：以服务端为准，覆盖本机 ---------- */
+  function applyRemote(payload) {
+    var incoming = normalize(payload);
+    var changed = JSON.stringify(incoming) !== JSON.stringify(state);
+    state = incoming;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    render();
+    return changed;
+  }
+
+  /* ---------- WorkBuddy 账号登录 + 云数据库 ---------- */
+  var wbSession = null;
+  var wbTimer = null;
+  var wbPushing = false;
+
+  function wbPush() {
+    if (!cloud || !wbSession || wbPushing) return;
+    wbPushing = true;
+    setSync('<b>正在同步：</b>保存到云端…');
+    try {
+      var res = cloud.database.rpc('save_cardbook', { p_payload: state });
+      Promise.resolve(res).then(function (r) {
+        if (r && r.error) throw new Error(r.error.message || '同步失败');
+        setSync('<b>已同步：</b>数据已存到你的 WorkBuddy 账号，换设备登录自动读取。');
+      }).catch(function (err) {
+        setSync('<b style="color:var(--red)">同步失败：</b>' + (err && err.message ? err.message : '网络错误') + '，数据仍在本机。');
+      }).then(function () { wbPushing = false; });
+    } catch (e) {
+      wbPushing = false;
+      setSync('<b style="color:var(--red)">同步失败：</b>网络错误，数据仍在本机。');
+    }
+  }
+
+  function wbPull() {
+    if (!cloud || !wbSession) return;
+    setSync('<b>正在同步：</b>读取云端数据…');
+    try {
+      var res = cloud.database.from('cardbook_data').select('payload').maybeSingle();
+      Promise.resolve(res).then(function (r) {
+        if (r && r.error) throw new Error(r.error.message || '读取失败');
+        if (r && r.data && r.data.payload && Object.keys(r.data.payload).length) {
+          applyRemote(r.data.payload);
+          setSync('<b>已同步：</b>已读取云端数据，之后的改动会自动保存。');
+        } else {
+          // 云端还没有数据：把本机现有数据推上去
+          wbPush();
+        }
+      }).catch(function (err) {
+        setSync('<b style="color:var(--red)">读取失败：</b>' + (err && err.message ? err.message : '网络错误') + '，先使用本机数据。');
+      });
+    } catch (e) {
+      setSync('<b style="color:var(--red)">读取失败：</b>网络错误，先使用本机数据。');
+    }
+  }
+
+  function wbApplySession(session) {
+    wbSession = session || null;
+    if (wbSession) {
+      if (wbLoginBtn) wbLoginBtn.classList.add('hidden');
+      if (wbLogoutBtn) wbLogoutBtn.classList.remove('hidden');
+      wbPull();
+    } else {
+      if (wbLoginBtn) wbLoginBtn.classList.remove('hidden');
+      if (wbLogoutBtn) wbLogoutBtn.classList.add('hidden');
+      setSync('未登录：数据只存这台设备。登录后可跨设备同步。');
+    }
+  }
+
+  async function wbRestoreAuth() {
+    if (!cloud) { setSync('云服务暂不可用，当前为本机模式。'); return; }
+    var url = new URL(location.href);
+    if (!url.searchParams.has('code') && !url.searchParams.has('error')) {
+      var r = await cloud.auth.getSession();
+      wbApplySession(!r.error ? r.data : null);
+      return;
+    }
+    var provider = url.searchParams.get('provider');
+    if (provider !== 'workbuddy') {
+      setSync('<b style="color:var(--red)">登录回调无效：</b>请重新登录。');
+      return;
+    }
+    var handler = cloud.auth.handleWorkBuddyCallback;
+    if (typeof handler !== 'function') {
+      setSync('<b style="color:var(--red)">登录组件版本不匹配：</b>请刷新重试。');
+      return;
+    }
+    var res = await handler.call(cloud.auth);
+    if (res.error) {
+      setSync('<b style="color:var(--red)">登录失败：</b>' + res.error.message + '，请重试。');
+      return;
+    }
+    if (res.data) {
+      ['code', 'state', 'provider'].forEach(function (k) { url.searchParams.delete(k); });
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+      wbApplySession(res.data);
+      toast('登录成功，正在同步云端数据');
+    }
+  }
+
+  if (wbLoginBtn) wbLoginBtn.addEventListener('click', async function () {
+    if (!cloud) { toast('云服务暂不可用'); return; }
+    wbLoginBtn.disabled = true;
+    var back = new URL(location.href);
+    back.pathname = '/';
+    ['code', 'state', 'provider'].forEach(function (k) { back.searchParams.delete(k); });
+    try {
+      var r = await cloud.auth.signInWithOAuth({ provider: 'workbuddy', redirectTo: back.toString() });
+      if (r.error) {
+        setSync('<b style="color:var(--red)">登录失败：</b>' + r.error.message + '，请重试。');
+      } else if (r.data && r.data.url) {
+        location.assign(r.data.url);
+        return;
+      }
+    } catch (e) {
+      setSync('<b style="color:var(--red)">登录失败：</b>网络错误，请重试。');
+    } finally { wbLoginBtn.disabled = false; }
+  });
+
+  if (wbLogoutBtn) wbLogoutBtn.addEventListener('click', async function () {
+    if (cloud) {
+      try { await cloud.auth.signOut(); } catch (e) {}
+    }
+    wbApplySession(null);
+    toast('已退出登录，数据仍保留在本机');
+  });
+
+  /* ---------- GitHub 私有 Gist 备份 ---------- */
+  var GIST_TOKEN_KEY = 'cardbook.gh_token';
+  var GIST_ID_KEY = 'cardbook.gh_gist_id';
+  var GIST_FILE = 'cardbook.json';
+  var gistToken = '', gistId = '', gistReady = false, gistPushing = false;
+
+  function gistHeaders() {
+    return {
+      'Authorization': 'Bearer ' + gistToken,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    };
+  }
+  function gistBody() {
+    var files = {};
+    files[GIST_FILE] = { content: JSON.stringify(state) };
+    return JSON.stringify({ description: '卡余额账本 · 多币种余额与记账云备份', public: false, files: files });
+  }
+  async function gistRequest(url, opts) {
+    var r = await fetch(url, Object.assign({ headers: gistHeaders() }, opts || {}));
+    if (!r.ok) {
+      var msg = r.status === 401 ? 'Token 无效或已过期'
+        : (r.status === 403 ? 'Token 权限不足或请求超限'
+        : ('请求失败（' + r.status + '）'));
+      throw new Error(msg);
+    }
+    return r;
+  }
+  async function gistPush() {
+    if (!gistReady || gistPushing) return;
+    gistPushing = true;
+    setSync('<b>正在备份：</b>写入 GitHub Gist…');
+    try {
+      var url = gistId ? 'https://api.github.com/gists/' + gistId : 'https://api.github.com/gists';
+      var res = await gistRequest(url, { method: gistId ? 'PATCH' : 'POST', body: gistBody() });
+      var data = await res.json();
+      gistId = data.id;
+      try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
+      gistReady = true;
+      setSync('<b>已备份：</b>已存到你的私有 Gist，换设备填同一个 Token 自动读取。');
+    } catch (e) {
+      setSync('<b style="color:var(--red)">备份失败：</b>' + e.message + '，数据仍在本机。');
+    } finally { gistPushing = false; }
+  }
+  async function gistPull() {
+    if (!gistReady || !gistId) return;
+    setSync('<b>正在同步：</b>读取 Gist 数据…');
+    try {
+      var res = await gistRequest('https://api.github.com/gists/' + gistId);
+      var data = await res.json();
+      var f = data.files && data.files[GIST_FILE];
+      if (f && f.content) {
+        var obj = JSON.parse(f.content);
+        if (obj && Array.isArray(obj.cards) && Array.isArray(obj.txs)) applyRemote(obj);
+      }
+      setSync('<b>已连接：</b>已读取云端账本，改动会自动备份。');
+    } catch (e) {
+      setSync('<b style="color:var(--red)">读取失败：</b>' + e.message + '，先使用本机数据。');
+    }
+  }
+
+  if (gistConnectBtn) gistConnectBtn.addEventListener('click', async function () {
+    var t = (gistTokenInput.value || '').trim();
+    if (!t) { setSync('<b style="color:var(--red)">请先填写 Token。</b>'); return; }
+    gistConnectBtn.disabled = true;
+    gistToken = t; gistId = '';
+    try { localStorage.setItem(GIST_TOKEN_KEY, gistToken); } catch (e) {}
+    try {
+      var res = await gistRequest('https://api.github.com/gists', { method: 'POST', body: gistBody() });
+      var data = await res.json();
+      gistId = data.id;
+      try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
+      gistReady = true;
+      gistTokenInput.value = '';
+      if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
+      if (gistConnectBtn) gistConnectBtn.textContent = '重新备份';
+      setSync('<b>已启用：</b>已创建私有 Gist 并备份当前账本。');
+    } catch (e) {
+      setSync('<b style="color:var(--red)">启用失败：</b>' + e.message + '。');
+    } finally { gistConnectBtn.disabled = false; }
+  });
+
+  if (gistDisconnectBtn) gistDisconnectBtn.addEventListener('click', function () {
+    gistReady = false; gistToken = ''; gistId = '';
+    try { localStorage.removeItem(GIST_TOKEN_KEY); localStorage.removeItem(GIST_ID_KEY); } catch (e) {}
+    if (gistConnectBtn) gistConnectBtn.textContent = '启用云备份';
+    gistDisconnectBtn.classList.add('hidden');
+    setSync('已断开，数据只存这台设备。');
+  });
+
+  function gistInit() {
+    try {
+      gistToken = localStorage.getItem(GIST_TOKEN_KEY) || '';
+      gistId = localStorage.getItem(GIST_ID_KEY) || '';
+    } catch (e) { gistToken = ''; gistId = ''; }
+    if (gistToken && gistId) {
+      gistReady = true;
+      if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
+      if (gistConnectBtn) gistConnectBtn.textContent = '重新备份';
+      gistPull();
+    } else {
+      setSync('未启用：数据只存这台设备。填 Token 可备份到自己的私有 Gist。');
+    }
+  }
+
+  /* ---------- 域名分流 + 保存调度 ---------- */
+  if (isWbSite) {
+    wbRestoreAuth();
+  } else if (isGistSite) {
+    gistInit();
+  } else {
+    setSync('本机模式：数据只存这台设备的浏览器里。云同步在已发布的网络版可用。');
+  }
+
+  scheduleSync = function () {
+    clearTimeout(wbTimer);
+    wbTimer = setTimeout(function () {
+      if (isWbSite && wbSession) wbPush();
+      else if (isGistSite && gistReady) gistPush();
+    }, 600);
+  };
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

@@ -14,3 +14,12 @@
 ## 2026-12-10 · 修正项目地址段
 
 - README「项目地址」改挂 WorkBuddy 在线应用链接，源码仓库地址并列给出。
+
+## 2026-12-10 · 接入 WorkBuddy 云服务与双端云同步
+
+- 开启 WorkBuddy 云服务（应用 wbapp_70ipPpAGUbVENIPbi835D0），单文件页面经 CDN 引入 @tencent-ai/workbuddy-cloud-sdk@dev，publicConfig 的 endpoint / oauthRelayBaseUrl / publishableKey 初始化。
+- 新建云数据库 public.cardbook_data（JSONB 存整份账本），开启 RLS 与四条 owner 隔离策略；写入统一走 public.save_cardbook(JSONB)，客户端不传 owner_id。
+- WorkBuddy 版接入账号登录（signInWithOAuth + handleWorkBuddyCallback）：登录后以云端为准自动同步，未登录只存本机。
+- GitHub Pages 版按域名分流到用户私有 Gist 备份（public:false），Token 只存本机，可断开；本地/预览为本机模式。
+- save() 统一触发 600ms 防抖同步；新增 scripts/verify-cloud-sync.mjs（24 项断言），故障注入（回调改坏）确认判红后恢复判绿。
+- README 增补云服务与双端同步、隐私说明改写。

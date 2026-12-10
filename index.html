@@ -17,6 +17,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
 <body>
   <div class="shell">
@@ -55,7 +56,7 @@
         </div>
 
         <div class="notice">
-          不联网、不绑卡、不读取银行数据。余额由你自己填，点一下就能改，省得来回开好几个 App。
+          不绑卡、不读取银行数据。余额由你自己填，点一下就能改，省得来回开好几个 App。可选登录云同步，换设备接着用。
         </div>
 
         <div class="section-head">
@@ -136,9 +137,31 @@
           </label>
         </div>
 
+        <div class="panel" id="syncPanel">
+          <h3>云同步</h3>
+          <p class="muted small" id="syncState">正在检查云同步状态…</p>
+          <!-- WorkBuddy 域名：账号登录 + 云数据库 -->
+          <div id="wbSyncBar">
+            <div class="btn-row">
+              <button class="btn btn-primary" id="wbLoginBtn">使用 WorkBuddy 登录</button>
+              <button class="btn btn-outline hidden" id="wbLogoutBtn">退出登录</button>
+            </div>
+            <p class="muted small">登录后卡片、流水、汇率按账号存云端，换设备登录自动同步；未登录只存本机。</p>
+          </div>
+          <!-- github.io 域名：用户自己的私有 Gist -->
+          <div id="gistSyncBar" class="hidden">
+            <div class="gist-input">
+              <input type="password" id="gistToken" placeholder="粘贴仅含 gist 权限的 GitHub Token" autocomplete="off">
+              <button class="btn btn-primary" id="gistConnectBtn">启用云备份</button>
+              <button class="btn btn-outline hidden" id="gistDisconnectBtn">断开</button>
+            </div>
+            <p class="muted small">本站走 GitHub 私有 Gist 备份：填一个仅含 gist 权限的 Token（只存本机），即可创建私有 Gist 同步账本；换设备填同一个 Token 自动读取。<a href="https://github.com/settings/tokens/new?scopes=gist&description=card-book-backup" target="_blank" rel="noopener">去创建 Token ↗</a></p>
+          </div>
+        </div>
+
         <div class="panel">
           <h3>数据备份</h3>
-          <p class="muted small">数据只存在这台设备的浏览器里。换手机、清缓存前记得导出。</p>
+          <p class="muted small">数据默认只存在这台设备的浏览器里。换手机、清缓存前记得导出。</p>
           <div class="btn-row">
             <button class="btn btn-outline" id="exportBtn">导出 JSON</button>
             <button class="btn btn-outline" id="importBtn">导入 JSON</button>

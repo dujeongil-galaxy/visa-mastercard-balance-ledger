@@ -374,6 +374,14 @@ select:focus, input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px va
 .btn-row { display: flex; gap: 10px; }
 .btn-row .btn { flex: 1; }
 .about p { color: var(--text-2); font-size: 12px; }
+#syncPanel a { color: var(--brand); text-decoration: underline; }
+.gist-input { display: flex; flex-direction: column; gap: 8px; }
+.gist-input input {
+  width: 100%; box-sizing: border-box; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); font-size: 13px;
+}
+.gist-input input::placeholder { color: var(--text-2); }
 
 .tip-box {
   margin-top: 16px;
