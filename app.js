@@ -973,6 +973,7 @@
   var GIST_TOKEN_KEY = 'cardbook.gh_token';
   var GIST_ID_KEY = 'cardbook.gh_gist_id';
   var GIST_FILE = 'cardbook.json';
+  var GIST_DESC = '卡余额账本 · 多币种余额与记账云备份';
   var gistToken = '', gistId = '', gistReady = false, gistPushing = false;
 
   function gistHeaders() {
@@ -985,7 +986,7 @@
   function gistBody() {
     var files = {};
     files[GIST_FILE] = { content: JSON.stringify(state) };
-    return JSON.stringify({ description: '卡余额账本 · 多币种余额与记账云备份', public: false, files: files });
+    return JSON.stringify({ description: GIST_DESC, public: false, files: files });
   }
   async function gistRequest(url, opts) {
     var r = await fetch(url, Object.assign({ headers: gistHeaders() }, opts || {}));
@@ -996,6 +997,15 @@
       throw new Error(msg);
     }
     return r;
+  }
+  // 跨设备同步：换设备填同一个 Token 时，先找到账号下已有的账本 Gist 并复用其 ID，
+  // 而不是新建一个空 Gist 把新设备的数据顶上去。Gist 列表按描述匹配（本应用固定描述）。
+  async function gistFindExisting() {
+    var res = await gistRequest('https://api.github.com/gists?per_page=100');
+    var list = await res.json();
+    if (!Array.isArray(list)) return '';
+    var hit = list.find(function (g) { return g && g.description === GIST_DESC && g.files && g.files[GIST_FILE]; });
+    return hit ? hit.id : '';
   }
   async function gistPush() {
     if (!gistReady || gistPushing) return;
@@ -1050,17 +1060,32 @@
     gistToken = t; gistId = '';
     try { localStorage.setItem(GIST_TOKEN_KEY, gistToken); } catch (e) {}
     try {
-      var res = await gistRequest('https://api.github.com/gists', { method: 'POST', body: gistBody() });
-      var data = await res.json();
-      gistId = data.id;
-      try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
-      gistReady = true;
-      // Token 明文常显：连接成功后保留输入框内容，方便复制到其他设备同步
-      if (gistTokenInput) gistTokenInput.value = gistToken;
-      if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
-      if (gistConnectBtn)       gistConnectBtn.textContent = '重新备份';
-      setSync('<b>已启用：</b>已创建私有 Gist 并备份当前账本。');
-      tryFlushMigrate();
+      // 跨设备：先看这个 Token 名下有没有已有的账本 Gist
+      var existingId = await gistFindExisting();
+      if (existingId) {
+        gistId = existingId;
+        try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
+        gistReady = true;
+        // Token 明文常显：保留输入框内容，方便复制到其他设备
+        if (gistTokenInput) gistTokenInput.value = gistToken;
+        if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
+        if (gistConnectBtn)       gistConnectBtn.textContent = '重新备份';
+        setSync('<b>已连接：</b>找到你已有的账本 Gist，正在读取云端数据…');
+        if (!isMigrateMode) gistPull();
+        tryFlushMigrate();
+      } else {
+        // 首次启用：新建私有 Gist 并备份当前账本
+        var res = await gistRequest('https://api.github.com/gists', { method: 'POST', body: gistBody() });
+        var data = await res.json();
+        gistId = data.id;
+        try { localStorage.setItem(GIST_ID_KEY, gistId); } catch (e) {}
+        gistReady = true;
+        if (gistTokenInput) gistTokenInput.value = gistToken;
+        if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
+        if (gistConnectBtn)       gistConnectBtn.textContent = '重新备份';
+        setSync('<b>已启用：</b>已创建私有 Gist 并备份当前账本。');
+        tryFlushMigrate();
+      }
     } catch (e) {
       setSync('<b style="color:var(--red)">启用失败：</b>' + e.message + '。');
     } finally { gistConnectBtn.disabled = false; }
