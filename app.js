@@ -948,6 +948,19 @@
   }
 
   /* ---------- 域名分流 + 保存调度 ---------- */
+  // 按节点显示对应同步控件；本地模式两栏都藏，避免 GitHub 版误显示 WorkBuddy 登录按钮（或反之）
+  function applySyncBarVisibility() {
+    if (wbBar) {
+      if (isWbSite) wbBar.classList.remove('hidden');
+      else wbBar.classList.add('hidden');
+    }
+    if (gistBar) {
+      if (isGistSite) gistBar.classList.remove('hidden');
+      else gistBar.classList.add('hidden');
+    }
+  }
+  applySyncBarVisibility();
+
   if (isWbSite) {
     wbRestoreAuth();
   } else if (isGistSite) {
