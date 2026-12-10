@@ -1,3 +1,9 @@
+## 2026-12-11 · APK 切换数据源时询问账本同步方向（网页桥接）
+
+- app.js 暴露 `window.__cardbookMigrate` 桥接（exportLocal / command / status），仅在 URL 带 `#cardbook-migrate` 时生效；平时不影响普通浏览器。
+- WB / Gist 拉取支持 force 参数：迁移模式下跳过自动拉取，等壳下发指令后再按用户选择执行（上传=本机账本覆盖并推送；下载=云端强制覆盖本机；keep=不动）。云未就绪时指令排队，登录/启用后自动执行。
+- SW 缓存 v3→v4；校验脚本扩到 48 项全绿。配套 APK 壳升 1.1（versionCode 2），切换时先读账本再弹三选一。
+
 ## 2026-12-11 · 云同步冲突改为询问用户，不再静默清空本机
 
 - 根因：GitHub Pages 与 WorkBuddy 应用是不同域名，localStorage 与云端各自隔离；拉取时 applyRemote 无条件用云端覆盖本机，切换节点就像"数据被清空"。

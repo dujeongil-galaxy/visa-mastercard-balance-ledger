@@ -30,7 +30,7 @@ check('未误用 handleOAuthCallback / 微信回调', !/handleOAuthCallback|hand
 check('回调后清理 code/state/provider', /\['code',\s*'state',\s*'provider'\]\.forEach/.test(js));
 check('登录后先比对再决定，不再静默覆盖本机',
   /syncDecision\(r\.data\.payload, wbPush, 'WorkBuddy 云端'\)/.test(js)
-  && !/applyRemote\(r\.data\.payload\)/.test(js));
+  && /if \(force === true\) \{\s*\n\s*applyRemote\(r\.data\.payload\)/.test(js));
 
 // 本机/云端冲突必须询问（回归：切换节点曾静默清空本机数据）
 check('定义统一合并决策 syncDecision', /function syncDecision\(remotePayload, pushFn, label\)/.test(js));
@@ -46,6 +46,22 @@ check('云端/本机为空时不覆盖有数据的一边',
   /applyRemote\(remote\)/.test(js) && /else if \(hasData\(state\)\)/.test(js));
 check('冲突弹窗说明两节点数据不互通', /不会自动跨节点搬运/.test(js));
 check('页面有冲突弹窗样式', /\.sync-compare/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')));
+
+// APK 网页壳跨节点迁移桥接
+check('定义迁移模式标记 #cardbook-migrate', /isMigrateMode\s*=\s*\/#cardbook-migrate\//.test(js));
+check('暴露 __cardbookMigrate 桥接对象', /window\.__cardbookMigrate\s*=/.test(js));
+check('桥接导出本机账本 exportLocal', /exportLocal:\s*function/.test(js));
+check('桥接下发方向指令 command', /command:\s*function\s*\(direction, payload\)/.test(js));
+check('桥接提供 status 供真机验证', /status:\s*function/.test(js));
+check('迁移模式跳过自动拉取（WB）', /if \(!isMigrateMode\) wbPull\(\)/.test(js));
+check('迁移模式跳过自动拉取（Gist）', /if \(!isMigrateMode\) gistPull\(\)/.test(js));
+check('迁移指令排队等云就绪 tryFlushMigrate', /function tryFlushMigrate\(\)/.test(js) && /tryFlushMigrate\(\)/.test(js));
+check('上传方向以本机账本覆盖并推送', /migrateApplyLocalAndPush/.test(js) && /localStorage\.setItem\(KEY/.test(js));
+check('下载方向强制云端覆盖（force）',
+  /migrateForcePull/.test(js) && /pullFn\(true\)/.test(js)
+  && /if \(force === true\)/.test(js));
+check('迁移执行后清理 hash 标记', /clearMigrateHash\(\)/.test(js));
+check('SW 缓存版本已 bump 到 v4', /cardbook-v4/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')));
 
 // 云数据库：owner 隔离，客户端不传 owner_id
 check('写入走 rpc save_cardbook', /rpc\('save_cardbook'/.test(js));

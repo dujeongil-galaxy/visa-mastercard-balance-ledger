@@ -710,6 +710,15 @@
 
   function setSync(html) { if (syncStateEl) syncStateEl.innerHTML = html; }
 
+  /* ---------- APK 网页壳 · 跨节点迁移模式 ----------
+   * 壳切换数据源时给目标 URL 加 #cardbook-migrate：本页跳过自动拉取，
+   * 等壳通过 window.__cardbookMigrate 下达方向指令，避免旧账本被静默覆盖。
+   * 普通浏览器打开（无该 hash）时下面全部逻辑都不激活。
+   */
+  var isMigrateMode = /#cardbook-migrate/.test(location.hash);
+  var pendingMigratePush = false;
+  var pendingForcePull = false;
+
   try {
     if (isWbSite && window.WorkBuddyCloud && WorkBuddyCloud.createWorkBuddyCloud) {
       cloud = WorkBuddyCloud.createWorkBuddyCloud(CLOUD_CONFIG);
@@ -774,6 +783,24 @@
     });
   }
 
+  // 迁移模式专用：壳已替用户选好方向，这里按指令执行，不再弹第二次窗
+  function migrateApplyLocalAndPush(jsonStr, pushFn, label) {
+    var parsed;
+    try { parsed = JSON.parse(jsonStr); } catch (e) { return false; }
+    // 用当前页面的 normalize 规则收纳迁移过来的账本，杜绝脏字段
+    state = normalize(parsed);
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    render();
+    setSync('<b>迁移完成：</b>已用另一节点的本机账本覆盖本机，正在同步到' + esc(label) + '…');
+    if (pushFn) pushFn();
+    return true;
+  }
+
+  function migrateForcePull(pullFn, label) {
+    setSync('<b>迁移中：</b>正在从' + esc(label) + '下载账本覆盖本机…');
+    if (pullFn) pullFn(true); // force：跳过 syncDecision，云端为准
+  }
+
   // 读到云端数据后的统一决策：一致则跳过；一边为空则自动补全（不会丢数据）；
   // 两边都有且不同 -> 弹窗询问，绝不静默覆盖。
   function syncDecision(remotePayload, pushFn, label) {
@@ -829,7 +856,7 @@
     }
   }
 
-  function wbPull() {
+  function wbPull(force) {
     if (!cloud || !wbSession) return;
     setSync('<b>正在同步：</b>读取云端数据…');
     try {
@@ -837,7 +864,16 @@
       Promise.resolve(res).then(function (r) {
         if (r && r.error) throw new Error(r.error.message || '读取失败');
         if (r && r.data && r.data.payload && Object.keys(r.data.payload).length) {
-          syncDecision(r.data.payload, wbPush, 'WorkBuddy 云端');
+          if (force === true) {
+            applyRemote(r.data.payload);
+            setSync('<b>迁移完成：</b>已用 WorkBuddy 云端账本覆盖本机。');
+          } else {
+            syncDecision(r.data.payload, wbPush, 'WorkBuddy 云端');
+          }
+        } else if (force === true) {
+          // 迁移指定云端覆盖，但云端为空：保留本机并推上去，绝不把本机清空
+          setSync('<b>迁移结果：</b>云端暂无账本，已保留本机数据并上传。');
+          wbPush();
         } else if (hasData(state)) {
           // 云端还没有数据：把本机现有数据推上去（本机有数据才推，避免空账本覆盖）
           setSync('<b>正在同步：</b>云端还没有账本，正在上传本机 ' + esc(dataBrief(state)) + '…');
@@ -858,22 +894,31 @@
     if (wbSession) {
       if (wbLoginBtn) wbLoginBtn.classList.add('hidden');
       if (wbLogoutBtn) wbLogoutBtn.classList.remove('hidden');
-      wbPull();
+      if (!isMigrateMode) wbPull();
+      tryFlushMigrate();
     } else {
       if (wbLoginBtn) wbLoginBtn.classList.remove('hidden');
       if (wbLogoutBtn) wbLogoutBtn.classList.add('hidden');
-      setSync('未登录：数据只存这台设备。登录后可跨设备同步。');
+      if (!isMigrateMode) setSync('未登录：数据只存这台设备。登录后可跨设备同步。');
     }
   }
 
   async function wbRestoreAuth() {
     if (!cloud) { setSync('云服务暂不可用，当前为本机模式。'); return; }
     var url = new URL(location.href);
+    if (isMigrateMode) {
+      // 迁移模式：等壳的指令，不在加载时自行拉取覆盖
+      setSync('<b>切换中：</b>等待数据源切换的同步指令…');
+      var r0 = await cloud.auth.getSession();
+      wbApplySession(!r0.error ? r0.data : null);
+      return;
+    }
     if (!url.searchParams.has('code') && !url.searchParams.has('error')) {
       var r = await cloud.auth.getSession();
       wbApplySession(!r.error ? r.data : null);
       return;
     }
+
     var provider = url.searchParams.get('provider');
     if (provider !== 'workbuddy') {
       setSync('<b style="color:var(--red)">登录回调无效：</b>请重新登录。');
@@ -968,7 +1013,7 @@
       setSync('<b style="color:var(--red)">备份失败：</b>' + e.message + '，数据仍在本机。');
     } finally { gistPushing = false; }
   }
-  async function gistPull() {
+  async function gistPull(force) {
     if (!gistReady || !gistId) return;
     setSync('<b>正在同步：</b>读取 Gist 数据…');
     try {
@@ -978,9 +1023,19 @@
       if (f && f.content) {
         var obj = JSON.parse(f.content);
         if (obj && Array.isArray(obj.cards) && Array.isArray(obj.txs)) {
+          if (force === true) {
+            applyRemote(obj);
+            setSync('<b>迁移完成：</b>已用 GitHub Gist 云端账本覆盖本机。');
+            return;
+          }
           syncDecision(obj, gistPush, 'GitHub Gist');
           return;
         }
+      }
+      if (force === true) {
+        setSync('<b>迁移结果：</b>Gist 里暂无账本，已保留本机数据并上传。');
+        gistPush();
+        return;
       }
       setSync('<b>已连接：</b>Gist 里还没有账本数据，本机改动会自动备份。');
     } catch (e) {
@@ -1002,8 +1057,9 @@
       gistReady = true;
       gistTokenInput.value = '';
       if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
-      if (gistConnectBtn) gistConnectBtn.textContent = '重新备份';
+      if (gistConnectBtn)       gistConnectBtn.textContent = '重新备份';
       setSync('<b>已启用：</b>已创建私有 Gist 并备份当前账本。');
+      tryFlushMigrate();
     } catch (e) {
       setSync('<b style="color:var(--red)">启用失败：</b>' + e.message + '。');
     } finally { gistConnectBtn.disabled = false; }
@@ -1026,11 +1082,67 @@
       gistReady = true;
       if (gistDisconnectBtn) gistDisconnectBtn.classList.remove('hidden');
       if (gistConnectBtn) gistConnectBtn.textContent = '重新备份';
-      gistPull();
-    } else {
+      if (!isMigrateMode) gistPull();
+      tryFlushMigrate();
+    } else if (!isMigrateMode) {
       setSync('未启用：数据只存这台设备。填 Token 可备份到自己的私有 Gist。');
     }
   }
+
+  /* ---------- APK 网页壳 · 迁移桥接（只在 #cardbook-migrate 下生效） ---------- */
+  var pendingMigrateCmd = null; // { direction:'upload'|'download', payload:'...' }
+
+  function cloudReadyInfo() {
+    if (isWbSite) return { ok: !!wbSession, hint: '请先使用 WorkBuddy 登录，再完成切换同步。' };
+    if (isGistSite) return { ok: !!(gistReady && gistId), hint: '请先启用 Gist 云备份，再完成切换同步。' };
+    return { ok: false, hint: '当前为单机版，无需跨节点同步。' };
+  }
+
+  function clearMigrateHash() {
+    try {
+      var u = new URL(location.href);
+      u.hash = '';
+      history.replaceState(null, '', u.pathname + u.search);
+    } catch (e) {}
+  }
+
+  function tryFlushMigrate() {
+    if (!isMigrateMode || !pendingMigrateCmd) return;
+    var info = cloudReadyInfo();
+    if (!info.ok) {
+      setSync('<b>等待登录：</b>' + esc(info.hint));
+      return;
+    }
+    var cmd = pendingMigrateCmd;
+    pendingMigrateCmd = null;
+    clearMigrateHash();
+    if (cmd.direction === 'upload') {
+      migrateApplyLocalAndPush(cmd.payload, isWbSite ? wbPush : gistPush,
+        isWbSite ? 'WorkBuddy 云端' : 'GitHub Gist');
+    } else if (cmd.direction === 'download') {
+      migrateForcePull(isWbSite ? wbPull : gistPull,
+        isWbSite ? 'WorkBuddy 云端' : 'GitHub Gist');
+    }
+  }
+
+  window.__cardbookMigrate = {
+    // 壳切换前调用：导出当前节点本机账本 JSON 字符串
+    exportLocal: function () { return JSON.stringify(state); },
+    // 壳在目标页加载后调用：下达迁移指令；云未就绪时排队，等登录/启用后再执行
+    command: function (direction, payload) {
+      if (!isMigrateMode) return false;
+      pendingMigrateCmd = { direction: direction, payload: payload || '' };
+      tryFlushMigrate();
+      return true;
+    },
+    // 供壳/真机验证观察状态
+    status: function () {
+      return JSON.stringify({
+        migrate: isMigrateMode, pending: !!pendingMigrateCmd,
+        cloudReady: cloudReadyInfo().ok, cards: state.cards.length, txs: state.txs.length
+      });
+    }
+  };
 
   /* ---------- 域名分流 + 保存调度 ---------- */
   // 按节点显示对应同步控件；本地模式两栏都藏，避免 GitHub 版误显示 WorkBuddy 登录按钮（或反之）
