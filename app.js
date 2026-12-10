@@ -716,7 +716,8 @@
     }
   } catch (e) { cloud = null; }
 
-  /* ---------- 云端 <-> 本机状态合并：以服务端为准，覆盖本机 ---------- */
+  /* ---------- 云端 <-> 本机状态合并 ---------- */
+  // 真正落盘时才覆盖本机；所有拉取路径都必须先过 syncDecision
   function applyRemote(payload) {
     var incoming = normalize(payload);
     var changed = JSON.stringify(incoming) !== JSON.stringify(state);
@@ -724,6 +725,85 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
     render();
     return changed;
+  }
+
+  function hasData(s) {
+    return !!(s && ((s.cards && s.cards.length) || (s.txs && s.txs.length)));
+  }
+  function dataBrief(s) {
+    return (s && s.cards ? s.cards.length : 0) + ' 张卡 / ' + (s && s.txs ? s.txs.length : 0) + ' 笔记录';
+  }
+  function sameData(a, b) {
+    return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+  }
+
+  // 两边都有账本且不一致时，绝不擅自覆盖，务必让用户选方向
+  function askSyncConflict(remote, label) {
+    return new Promise(function (resolve) {
+      var html = sheetHead('本机与云端数据不一致',
+        '两边都有账本，但内容不同。请选择以哪一边为准；<b>被覆盖的一边不会自动恢复</b>，建议先在原站点导出 JSON 备份。') +
+        '<div class="sync-compare">' +
+          '<div class="sync-side"><b>本机</b><span>' + esc(dataBrief(state)) + '</span></div>' +
+          '<span class="sync-vs">VS</span>' +
+          '<div class="sync-side"><b>' + esc(label) + '</b><span>' + esc(dataBrief(remote)) + '</span></div>' +
+        '</div>' +
+        '<p class="muted small">GitHub 版与 WorkBuddy 版是两套独立的云，数据不会自动跨节点搬运。需要搬运：在原站点「导出 JSON」，到本站「设置 → 数据备份 → 导入 JSON」。</p>' +
+        '<div class="modal-actions" style="flex-wrap:wrap">' +
+          '<button class="btn btn-outline" id="syncSkipBtn" style="flex:1 1 100%">暂不处理，两边都不改</button>' +
+          '<button class="btn btn-outline" id="syncUseLocalBtn">本机覆盖云端（上传）</button>' +
+          '<button class="btn btn-primary" id="syncUseRemoteBtn">云端覆盖本机（下载）</button>' +
+        '</div>';
+      openSheet(html);
+      var root = document.getElementById('modalRoot');
+      var done = false;
+      function finish(choice) {
+        if (done) return;
+        done = true;
+        root.removeEventListener('click', onClick);
+        closeSheet();
+        resolve(choice);
+      }
+      function onClick(e) {
+        if (e.target.closest('#syncUseLocalBtn')) finish('local');
+        else if (e.target.closest('#syncUseRemoteBtn')) finish('remote');
+        else if (e.target.closest('#syncSkipBtn')) finish('skip');
+        else if (e.target.closest('[data-act="close"]')) finish('skip');
+        else if (e.target.classList && e.target.classList.contains('modal-backdrop')) finish('skip');
+      }
+      root.addEventListener('click', onClick);
+    });
+  }
+
+  // 读到云端数据后的统一决策：一致则跳过；一边为空则自动补全（不会丢数据）；
+  // 两边都有且不同 -> 弹窗询问，绝不静默覆盖。
+  function syncDecision(remotePayload, pushFn, label) {
+    var remote = normalize(remotePayload);
+    if (sameData(remote, state)) {
+      setSync('<b>已同步：</b>本机与' + esc(label) + '内容一致，无需处理。');
+      return Promise.resolve('same');
+    }
+    if (!hasData(state)) {
+      applyRemote(remote);
+      setSync('<b>已同步：</b>本机原本没有账本，已从' + esc(label) + '读取 ' + esc(dataBrief(state)) + '。');
+      return Promise.resolve('remote');
+    }
+    if (!hasData(remote)) {
+      setSync('<b>正在同步：</b>' + esc(label) + '还没有账本，正在上传本机 ' + esc(dataBrief(state)) + '…');
+      pushFn();
+      return Promise.resolve('local');
+    }
+    setSync('<b style="color:var(--red)">需要你决定：</b>本机与' + esc(label) + '数据不一致，请在弹窗选择同步方向。');
+    return askSyncConflict(remote, label).then(function (choice) {
+      if (choice === 'local') {
+        pushFn();
+      } else if (choice === 'remote') {
+        applyRemote(remote);
+        setSync('<b>已同步：</b>已用' + esc(label) + '的数据覆盖本机（' + esc(dataBrief(state)) + '）。');
+      } else {
+        setSync('<b>已跳过：</b>两边数据都没有改动，可导出备份后再处理。');
+      }
+      return choice;
+    });
   }
 
   /* ---------- WorkBuddy 账号登录 + 云数据库 ---------- */
@@ -757,11 +837,13 @@
       Promise.resolve(res).then(function (r) {
         if (r && r.error) throw new Error(r.error.message || '读取失败');
         if (r && r.data && r.data.payload && Object.keys(r.data.payload).length) {
-          applyRemote(r.data.payload);
-          setSync('<b>已同步：</b>已读取云端数据，之后的改动会自动保存。');
-        } else {
-          // 云端还没有数据：把本机现有数据推上去
+          syncDecision(r.data.payload, wbPush, 'WorkBuddy 云端');
+        } else if (hasData(state)) {
+          // 云端还没有数据：把本机现有数据推上去（本机有数据才推，避免空账本覆盖）
+          setSync('<b>正在同步：</b>云端还没有账本，正在上传本机 ' + esc(dataBrief(state)) + '…');
           wbPush();
+        } else {
+          setSync('本机与云端都还没有账本，添加卡片或记一笔后会自动保存。');
         }
       }).catch(function (err) {
         setSync('<b style="color:var(--red)">读取失败：</b>' + (err && err.message ? err.message : '网络错误') + '，先使用本机数据。');
@@ -895,9 +977,12 @@
       var f = data.files && data.files[GIST_FILE];
       if (f && f.content) {
         var obj = JSON.parse(f.content);
-        if (obj && Array.isArray(obj.cards) && Array.isArray(obj.txs)) applyRemote(obj);
+        if (obj && Array.isArray(obj.cards) && Array.isArray(obj.txs)) {
+          syncDecision(obj, gistPush, 'GitHub Gist');
+          return;
+        }
       }
-      setSync('<b>已连接：</b>已读取云端账本，改动会自动备份。');
+      setSync('<b>已连接：</b>Gist 里还没有账本数据，本机改动会自动备份。');
     } catch (e) {
       setSync('<b style="color:var(--red)">读取失败：</b>' + e.message + '，先使用本机数据。');
     }

@@ -1,3 +1,10 @@
+## 2026-12-11 · 云同步冲突改为询问用户，不再静默清空本机
+
+- 根因：GitHub Pages 与 WorkBuddy 应用是不同域名，localStorage 与云端各自隔离；拉取时 applyRemote 无条件用云端覆盖本机，切换节点就像"数据被清空"。
+- 新增 syncDecision 统一决策：内容一致跳过；单边为空则自动补全（不丢数据）；两边都有且不一致则弹窗让用户选「本机覆盖云端（上传）」/「云端覆盖本机（下载）」/「暂不处理」。
+- WorkBuddy 与 Gist 两条拉取路径都走同一套决策；云端为空时不再拿空账本推送覆盖。
+- 弹窗说明两节点数据不互通，跨节点搬运走 JSON 导出/导入；README 同步改写；SW 缓存 v2→v3；校验脚本扩到 36 项全绿。
+
 ## 2026-12-10 · 新增 Android 每日打卡提醒友链
 
 - 全站友链区新增 https://github.com/dujeongil-galaxy/android-daily-checkin-reminder，与账号下其他仓库相互挂链；多语页面按语种显示卡片文案。

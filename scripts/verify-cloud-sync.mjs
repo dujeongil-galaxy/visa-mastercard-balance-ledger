@@ -28,7 +28,24 @@ check('WorkBuddy 登录用 signInWithOAuth provider=workbuddy', /signInWithOAuth
 check('回调用 handleWorkBuddyCallback', /handleWorkBuddyCallback/.test(js));
 check('未误用 handleOAuthCallback / 微信回调', !/handleOAuthCallback|handleWechatWebCallback/.test(js));
 check('回调后清理 code/state/provider', /\['code',\s*'state',\s*'provider'\]\.forEach/.test(js));
-check('登录后以云端为准（applyRemote 覆盖）', /applyRemote\(r\.data\.payload\)/.test(js));
+check('登录后先比对再决定，不再静默覆盖本机',
+  /syncDecision\(r\.data\.payload, wbPush, 'WorkBuddy 云端'\)/.test(js)
+  && !/applyRemote\(r\.data\.payload\)/.test(js));
+
+// 本机/云端冲突必须询问（回归：切换节点曾静默清空本机数据）
+check('定义统一合并决策 syncDecision', /function syncDecision\(remotePayload, pushFn, label\)/.test(js));
+check('定义冲突询问弹窗 askSyncConflict', /function askSyncConflict\(remote, label\)/.test(js));
+check('冲突弹窗提供本机上传/云端下载/暂不处理三个选项',
+  /syncUseLocalBtn/.test(js) && /syncUseRemoteBtn/.test(js) && /syncSkipBtn/.test(js)
+  && /暂不处理，两边都不改/.test(js));
+check('仅两边都有数据且不一致时才弹窗',
+  /if \(!hasData\(state\)\)/.test(js) && /if \(!hasData\(remote\)\)/.test(js)
+  && /askSyncConflict\(remote, label\)/.test(js));
+check('Gist 拉取也走同一套冲突决策', /syncDecision\(obj, gistPush, 'GitHub Gist'\)/.test(js));
+check('云端/本机为空时不覆盖有数据的一边',
+  /applyRemote\(remote\)/.test(js) && /else if \(hasData\(state\)\)/.test(js));
+check('冲突弹窗说明两节点数据不互通', /不会自动跨节点搬运/.test(js));
+check('页面有冲突弹窗样式', /\.sync-compare/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')));
 
 // 云数据库：owner 隔离，客户端不传 owner_id
 check('写入走 rpc save_cardbook', /rpc\('save_cardbook'/.test(js));

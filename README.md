@@ -26,7 +26,7 @@
 - **余额调整**：手动改余额时自动生成一条调整流水，方便对账。
 - **统计**：本月收支、按分类的支出条形图、按卡与类型筛选流水。
 - **隐私与备份**：一键隐藏金额、深色模式、JSON 导入导出。数据默认存在浏览器 localStorage（key `cardbook.v1`），可开启云同步。
-- **云同步（可选）**：WorkBuddy 版用账号登录把账本存云数据库（按账号隔离）；GitHub Pages 版用你自己的私有 Gist 备份；未登录 / 未启用时只存本机。
+- **云同步（可选）**：WorkBuddy 版用账号登录存云数据库（按账号隔离），GitHub Pages 版存你自己的私有 Gist；两套云互相独立，未登录 / 未启用时只存本机。本机与云端都有账本且不一致时会弹窗让你选「本机上传」还是「云端下载」，不会静默覆盖。
 
 ## 本地运行
 
@@ -49,9 +49,11 @@ python3 -m http.server 8000
 
 页面通过 CDN 引入 `@tencent-ai/workbuddy-cloud-sdk@dev`，用 `publicConfig` 的 endpoint / oauthRelayBaseUrl / publishableKey 初始化；同一份代码按域名自动分流。
 
-- **WorkBuddy 应用版**（`*.app.workbuddy.host`）：「使用 WorkBuddy 登录」（`signInWithOAuth` + `handleWorkBuddyCallback`），登录后卡片 / 流水 / 汇率整份存云数据库 `public.cardbook_data`（JSONB），表开启 RLS，四条 owner 隔离策略（`owner_id = auth.uid()`），写入统一走 `public.save_cardbook(JSONB)`，客户端不传 owner_id。登录后以云端为准并自动同步；未登录只存本机。
-- **GitHub Pages 版**：github.io 域名不匹配云服务的 Origin，改用用户自己的 GitHub 私有 Gist 备份。填一个仅含 `gist` 权限的 Token（只存本机浏览器），创建私有 Gist 写入账本；换设备填同一 Token 自动读取。可随时断开。
+- **WorkBuddy 应用版**（`*.app.workbuddy.host`）：「使用 WorkBuddy 登录」（`signInWithOAuth` + `handleWorkBuddyCallback`），卡片 / 流水 / 汇率整份存云数据库 `public.cardbook_data`（JSONB），表开启 RLS，四条 owner 隔离策略（`owner_id = auth.uid()`），写入统一走 `public.save_cardbook(JSONB)`，客户端不传 owner_id。登录后先比对：一致跳过；单边为空则自动补全；两边都有且不同则弹窗让用户选方向。未登录只存本机。
+- **GitHub Pages 版**：github.io 域名不匹配云服务的 Origin，改用用户自己的 GitHub 私有 Gist 备份。填一个仅含 `gist` 权限的 Token（只存本机浏览器），创建私有 Gist 写入账本；换设备填同一 Token 自动读取。拉取时同样先比对再询问，可随时断开。
 - OAuth 只允许已发布的 HTTPS 域名回调，本地 `http` 预览无法完成登录，属平台限制。
+
+> 注意：GitHub Pages（`*.github.io`）与 WorkBuddy 应用（`*.app.workbuddy.host`）是不同域名，浏览器 `localStorage` 和两套云都互相隔离，切换节点不会自动搬数据。要跨节点搬运：在原站点「设置 → 数据备份 → 导出 JSON」，再到目标站点「导入 JSON」。
 
 ## 隐私说明
 
@@ -78,5 +80,4 @@ python3 -m http.server 8000
 - [莆田系医院名单查询](https://dujeongil-galaxy.github.io/putian-hospital-list/)
 - [南京 2·23 高层火灾复盘](https://dujeongil-galaxy.github.io/nanjing-223-highrise-fire/)
 - [车主年检维权指南](https://github.com/dujeongil-galaxy/baoli-nianjian-weiquan)
-- [每日打卡提醒 Android App](https://github.com/dujeongil-galaxy/android-daily-checkin-reminder)
 
