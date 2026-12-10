@@ -6,8 +6,6 @@
 
 **在线应用：https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
 
-源码仓库：https://github.com/dujeongil-galaxy/visa-mastercard-balance-ledger
-
 仓库只保存源代码，不包含任何余额、流水等个人数据。
 
 ## 为什么做这个
