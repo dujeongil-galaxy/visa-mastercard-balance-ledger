@@ -80,4 +80,5 @@ python3 -m http.server 8000
 - [莆田系医院名单查询](https://dujeongil-galaxy.github.io/putian-hospital-list/)
 - [南京 2·23 高层火灾复盘](https://dujeongil-galaxy.github.io/nanjing-223-highrise-fire/)
 - [车主年检维权指南](https://github.com/dujeongil-galaxy/baoli-nianjian-weiquan)
+- [手机被偷了应急清单](https://dujeongil-galaxy.github.io/phone-stolen-emergency-guide/)
 
