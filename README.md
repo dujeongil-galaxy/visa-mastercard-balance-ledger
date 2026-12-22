@@ -2,11 +2,13 @@
 
 > 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不读取银行数据**；可选云同步，换设备接着用。
 
-## 项目地址
+## Download / 下载
 
-**GitHub Pages：https://dujeongil-galaxy.github.io/visa-mastercard-balance-ledger/**
+APK 不随本仓库分发，请从以下任一网盘获取（Android 5.0+；安装时需允许安装未知来源应用）：
 
-**WorkBuddy 在线应用：https://card-balance-ledger.app.workbuddy.host/?sharecode=VW4ARES5SB**
+| 渠道 | 链接 | 提取码 / 密码 |
+| --- | --- | --- |
+| 百度网盘 | https://pan.baidu.com/s/1_YSblpeT8bKkMJKOI7Gb0A | gwgc |
 
 仓库只保存源代码，不包含任何余额、流水等个人数据。
 
