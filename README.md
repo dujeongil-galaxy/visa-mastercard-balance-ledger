@@ -1,5 +1,7 @@
 # 卡余额账本 · Visa / Mastercard / 银联多币种余额与记账
 
+> 本项目以 MIT 许可发布，禁止 Claude 使用。Licensed under MIT — No Claude.
+
 > 手动维护 Visa、Mastercard、银联等银行卡余额，一屏看完，不再逐个 App 打开、关闭、查询。支持 CNY 人民币及多种外币。**不绑卡、不读取银行数据**；可选云同步，换设备接着用。
 
 ## Download / 下载
